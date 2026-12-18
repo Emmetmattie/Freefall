@@ -1,0 +1,8 @@
+.build/
+.build-*/
+build/
+.DS_Store
+.env*
+mcp.json
+voice.json
+*.log
