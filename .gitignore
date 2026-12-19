@@ -14,3 +14,4 @@ desktop/wake/tokens.txt
 desktop/wake/voice/
 desktop/wake/*.bz2
 desktop/test/*.wav
+desktop/wake/LICENSE-sherpa-onnx.txt
