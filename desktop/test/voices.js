@@ -5,7 +5,7 @@
 //   node test/voices.js          checks the shipped settings
 const path = require('path'), fs = require('fs'), sherpa = require('sherpa-onnx-node'), { Spotter } = require('../src/spotter');
 const DIR = path.join(__dirname, '..', 'wake'), V = path.join(DIR, 'voice'), RATE = 24000;
-const tts = new sherpa.OfflineTts({ model: { vits: { model: path.join(V, 'vits-vctk.int8.onnx'), tokens: path.join(V, 'tokens.txt'), lexicon: path.join(V, 'lexicon.txt') }, numThreads: 4, provider: 'cpu', debug: 0 }, maxNumSentences: 1 });
+const tts = new sherpa.OfflineTts({ model: { vits: { model: path.join(V, 'vits-vctk.onnx'), tokens: path.join(V, 'tokens.txt'), lexicon: path.join(V, 'lexicon.txt') }, numThreads: 4, provider: 'cpu', debug: 0 }, maxNumSentences: 1 });
 function speak(text, sid, speed = 1) {
   const a = tts.generate({ text, sid, speed }); if (!a?.samples?.length) throw new Error('No speech for: ' + text);
   const n = Math.floor(a.samples.length * RATE / a.sampleRate), o = new Float32Array(n);

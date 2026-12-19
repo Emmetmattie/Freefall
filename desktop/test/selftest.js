@@ -114,7 +114,7 @@ module.exports = async ({ agent, live, wake, buddy, buddyWin, push, orders, comp
       const h = (await server()).heard; let n = 0, i = h.findIndex(e => e.type === 'session.update' && ++n === before + 1);
       ok('the request said with it is passed on', h.slice(i + 1, i + 8).every(e => e.type === 'input_audio_buffer.append'), h.slice(i, i + 8).map(e => e.type));
       live.end(); await questions.set('wake', false); ok('turning it off stops the microphone', await until(() => !wake.proc && !questions.state().listen, 2000));
-    } else console.log('INFO  no recording given, so "Jarvis" was not tested');
+    } else ok('a recording of "Jarvis" to test with', !process.env.CI);
   } catch (e) { ok('no crash', false, e.stack); try { await shoot('crash'); } catch {} }
   fs.rmSync(folder, { recursive: true, force: true });
   console.log(failed ? `${failed} failed` : 'All passed'); 
