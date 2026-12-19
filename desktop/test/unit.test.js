@@ -84,7 +84,7 @@ test('pushing up into the little guy', () => {
   assert.ok(go([[200, 200], [200, 100], [200, 2]]).every(v => v === null)); assert.ok(go([[-300, 60], [0, 60], [0, 2]]).every(v => v === null));   // from the side
 });
 test('words said while connecting are kept, and a bare "Jarvis" gets a greeting', async () => {
-  const loud = Buffer.alloc(4800); for (let i = 0; i < 2400; i++) loud.writeInt16LE(i % 2 ? 4000 : -4000, i * 2); const quiet = Buffer.alloc(4800, 1);
+  const loud = Buffer.alloc(4800); for (let i = 0; i < 2400; i++) loud.writeInt16LE(i % 2 ? 4000 : -4000, i * 2); const quiet = Buffer.alloc(4800);
   for (const [early, sent, greeted] of [[Array(8).fill(loud), 9, false], [[loud, loud, ...Array(6).fill(quiet)], 0, true]]) {
     const m = await start(), l = new Live(); l.start({ url: m.ws, key: KEY, model: 'gpt-realtime-2.1-mini', voice: 'cedar', notes: '', look: null, woken: { audio: [loud], floor: 20 } });
     for (const p of early) l.hear(p); await new Promise(d => l.on('change', () => l.state === 'on' && d())); await new Promise(d => setTimeout(d, 150));

@@ -4,6 +4,7 @@ on:
     branches: [main, desktop, desktop-jarvis]
     paths: ['desktop/**', '.github/workflows/desktop.yml']
     tags: ['desktop-v*']
+concurrency: { group: "desktop-${{ github.ref }}", cancel-in-progress: true }
 permissions:
   contents: read
 jobs:
