@@ -86,7 +86,7 @@ jobs:
       - run: npm install --no-audit --no-fund --ignore-scripts
       - run: node wake/fetch.js --voices
       - name: Jarvis, many voices
-        run: node test/voices.js tune
+        run: node test/voices.js tune 2> err.log || { tail -20 err.log; exit 1; }
   # A desktop-v* tag adds the tested files to the release of the same version.
   publish:
     if: startsWith(github.ref, 'refs/tags/desktop-v')
