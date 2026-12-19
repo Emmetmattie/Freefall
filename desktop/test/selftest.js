@@ -117,5 +117,9 @@ module.exports = async ({ agent, live, wake, buddy, buddyWin, push, orders, comp
     } else console.log('INFO  no recording given, so "Jarvis" was not tested');
   } catch (e) { ok('no crash', false, e.stack); try { await shoot('crash'); } catch {} }
   fs.rmSync(folder, { recursive: true, force: true });
-  console.log(failed ? `${failed} failed` : 'All passed'); app.exit(failed ? 1 : 0);
+  console.log(failed ? `${failed} failed` : 'All passed'); 
+  if (failed) return app.exit(1);
+  // The way people quit: it has to be gone within a few seconds, or run.js reports it.
+  process.on('uncaughtException', e => console.log('AFTER QUIT', e.stack)); for (const e of ['before-quit', 'will-quit', 'quit']) app.on(e, () => console.log('INFO ', e));
+  console.log('QUITTING'); app.quit();
 };
