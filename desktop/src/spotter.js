@@ -2,10 +2,10 @@
 const path = require('path');
 /** Finds "Jarvis" in speech, on this computer only. */
 class Spotter {
-  constructor(dir, { threshold = 0.25, score = 1.5, keywords = path.join(dir, 'keywords.txt') } = {}) {
+  constructor(dir, { threshold = 0.25, score = 1.5, paths = 4, keywords = path.join(dir, 'keywords.txt') } = {}) {
     const { KeywordSpotter } = require('sherpa-onnx-node'), f = n => path.join(dir, n);
     this.kws = new KeywordSpotter({ featConfig: { sampleRate: 16000, featureDim: 80 }, modelConfig: { transducer: { encoder: f('encoder.onnx'), decoder: f('decoder.onnx'), joiner: f('joiner.onnx') }, tokens: f('tokens.txt'), numThreads: 1, provider: 'cpu', debug: 0 },
-      maxActivePaths: 4, numTrailingBlanks: 1, keywordsScore: score, keywordsThreshold: threshold, keywordsFile: keywords });
+      maxActivePaths: paths, numTrailingBlanks: 1, keywordsScore: score, keywordsThreshold: threshold, keywordsFile: keywords });
     this.reset();
   }
   reset() { this.stream = this.kws.createStream(); }

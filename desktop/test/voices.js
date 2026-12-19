@@ -27,20 +27,26 @@ if (process.argv[2] === 'wav') {
   x.forEach((s, i) => b.writeInt16LE(Math.round(s * 32767), 44 + i * 2)); fs.writeFileSync(path.join(__dirname, 'jarvis.wav'), b); console.log('Wrote jarvis.wav,', (x.length / RATE).toFixed(1), 's'); process.exit(0);
 }
 const YES = ['Jarvis.', 'Jarvis, open the browser.', 'Hey Jarvis, what time is it?'];
-const NO = ['The service at the harvest festival was nervous and slow.', 'Travis put the jars of marmalade on the shelf.', 'Java is a programming language, and so is JavaScript.', 'Charles is driving his car to the garden party.', 'Please join us for the final chapter of the story.',
-  'I think we should leave before it starts to rain again.', 'She was going to tell you about the new job this evening.', 'The journey takes about an hour if the traffic is light.', 'Elvis has left the building, and so has Mavis.', 'Just give us a minute and the jarring noise will stop.'];
-const people = Number(process.argv[3]) || 24, good = [], bad = []; let seconds = 0;
+const LIKE = ['The service at the harvest festival was nervous and slow.', 'Travis put the jars of marmalade on the shelf.', 'Java is a programming language, and so is JavaScript.', 'Charles is driving his car to the garden party.', 'Elvis has left the building, and so has Mavis.', 'Just give us a minute and the jarring noise will stop.', 'She was going to tell you about the new job this evening.'];
+const PLAIN = ['Please join us for the final chapter of the story.', 'I think we should leave before it starts to rain again.', 'The journey takes about an hour if the traffic is light.', 'Can you pass me the salt and the pepper, please?', 'We watched a film last night and it was really good.', 'My sister is coming over for dinner on Saturday.',
+  'Did you remember to lock the door when you left the house?', 'The meeting was moved to three o clock on Thursday.', 'He said the new phone has a much better camera.', 'Turn left at the lights and it is the second house on the right.', 'I have not finished my homework for tomorrow yet.', 'There is some cake in the kitchen if you want it.'];
+const people = Number(process.argv[3]) || 24, good = [], bad = [];
 for (let p = 0; p < people; p++) {
   const sid = (p * 37) % 109, speed = 0.85 + (p % 5) * 0.09, snr = [25, 15, 8][p % 3];
   for (const t of YES) good.push({ t, snr, x: room(speak(t, sid, speed), snr) });
-  for (let k = 0; k < 5; k++) { const x = room(speak(NO[(p + k * 2) % NO.length], sid, speed), snr); seconds += x.length / RATE; bad.push({ t: NO[(p + k * 2) % NO.length], x }); }
+  for (const [list, n] of [[LIKE, 4], [PLAIN, 6]]) for (let k = 0; k < n; k++) { const t = list[(p + k * 2) % list.length]; bad.push({ t, like: list === LIKE, x: room(speak(t, sid, speed), snr) }); }
 }
 console.log('RESULT voices made in', Math.round(process.uptime()), 's');
 function run(o) {
   const s = new Spotter(DIR, o), hit = x => { s.reset(); for (let i = 0; i < x.length; i += 2400) if (s.feed(x.slice(i, i + 2400), RATE)) return true; return s.feed(new Float32Array(RATE / 2), RATE); };
   const r = good.map(g => ({ ...g, ok: hit(g.x) })), f = bad.filter(b => hit(b.x)), pc = l => (100 * l.filter(q => q.ok).length / l.length).toFixed(0) + '%';
-  return { all: r.filter(q => q.ok).length / r.length, wrong: f.length, text: `caught ${pc(r)} (alone ${pc(r.filter(q => q.t === YES[0]))}, with a request ${pc(r.filter(q => q.t === YES[1]))}, hey ${pc(r.filter(q => q.t === YES[2]))}; quiet ${pc(r.filter(q => q.snr === 25))}, noisy ${pc(r.filter(q => q.snr === 8))}), wrong ${f.length} in ${bad.length} sentences (${(seconds / 60).toFixed(0)} min) ${[...new Set(f.map(b => b.t.slice(0, 22)))].join(' | ')}` };
+  return { all: r.filter(q => q.ok).length / r.length, wrong: f.filter(b => !b.like).length / bad.filter(b => !b.like).length, text: `caught ${pc(r)} (alone ${pc(r.filter(q => q.t === YES[0]))}, with a request ${pc(r.filter(q => q.t === YES[1]))}, hey ${pc(r.filter(q => q.t === YES[2]))}; quiet ${pc(r.filter(q => q.snr === 25))}, noisy ${pc(r.filter(q => q.snr === 8))}), wrong: ordinary ${f.filter(b => !b.like).length}/${bad.filter(b => !b.like).length}, lookalikes ${f.filter(b => b.like).length}/${bad.filter(b => b.like).length} ${[...new Set(f.map(b => b.t.slice(0, 16)))].join(' | ')}` };
 }
 if (process.argv[2] === 'tune') {
-  for (const [score, threshold] of [[1.5, 0.25], [1, 0.1], [2, 0.1], [2, 0.25], [3, 0.1], [3, 0.3]]) { const t = Date.now(); console.log(`RESULT score ${score} threshold ${threshold}:`, run({ score, threshold }).text, `${Math.round((Date.now() - t) / 1000)} s`); }
-} else { const r = run({}); console.log('RESULT', r.text); if (r.all < 0.85 || r.wrong / bad.length > 0.03) { console.log('FAIL  not good enough'); process.exit(1); } }
+  const have = new Set(fs.readFileSync(path.join(DIR, 'tokens.txt'), 'utf8').split('\n').map(l => l.split(' ')[0]));
+  const A = ['▁ J AR VI S', '▁JA R VI S'], B = ['▁ J AR V IS', '▁JA R V IS', '▁JA VI S', '▁JA V IS'], C = ['▁ J ER VI S', '▁ J AR VI CE', '▁CH AR VI S', '▁ J AR V E S', '▁ J O VI S', '▁JA R VI E S', '▁ J AR VI ST'];
+  for (const [name, list] of [['A', A], ['AB', [...A, ...B]], ['ABC', [...A, ...B, ...C]]]) {
+    const ok = list.filter(l => l.split(' ').every(t => have.has(t) || !console.log('RESULT no token', t))), f = path.join(DIR, `try-${name}.txt`); fs.writeFileSync(f, ok.map(l => l + ' @JARVIS').join('\n') + '\n');
+    for (const [score, threshold, paths] of [[1.5, 0.1, 4], [2, 0.05, 4], [2, 0.1, 4], [2, 0.1, 12], [2.5, 0.05, 4], [2.5, 0.05, 12], [3, 0.03, 12]]) console.log(`RESULT ${name} score ${score} threshold ${threshold} paths ${paths}:`, run({ score, threshold, paths, keywords: f }).text);
+  }
+} else { const r = run({}); console.log('RESULT', r.text); if (r.all < 0.85 || r.wrong > 0.01) { console.log('FAIL  not good enough'); process.exit(1); } }
