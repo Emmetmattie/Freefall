@@ -106,8 +106,14 @@ class Computer {
     if (!u || !['http:', 'https:'].includes(u.protocol)) return 'Only http and https addresses can be opened.';
     await shell.openExternal(u.href); return 'Opened. Take a screenshot to see it.';
   }
-  draw(shapes) { const n = v => v == null ? v : Number(v) * this.scale; this.overlay.draw(shapes.map(s => ({ ...s, x: n(s.x), y: n(s.y), x2: n(s.x2), y2: n(s.y2) })), this.display.bounds); }
-  showText(text, color, background) { this.overlay.text({ text: String(text ?? '').slice(0, 1200), color, background }, this.display.bounds); }
+  /** False when this desktop can't show a see-through layer: it would black out the screen. */
+  get canDraw() { return !!this.input?.composited(); }
+  draw(shapes) { if (!this.canDraw) return false; const n = v => v == null ? v : Number(v) * this.scale; this.overlay.draw(shapes.map(s => ({ ...s, x: n(s.x), y: n(s.y), x2: n(s.x2), y2: n(s.y2) })), this.display.bounds); return true; }
+  showText(text, color, background) {
+    let b = this.display.bounds; const small = !this.canDraw;
+    if (small) { const w = Math.min(640, b.width), h = Math.min(260, b.height); b = { x: Math.round(b.x + (b.width - w) / 2), y: b.y + b.height - h - 80, width: w, height: h }; }
+    this.overlay.text({ text: String(text ?? '').slice(0, 1200), color, background, small }, b);
+  }
   clear() { this.overlay.clear(); }
 }
 module.exports = { Computer };

@@ -8,7 +8,7 @@ module.exports = async ({ agent, live, computer, store, panel, overlayWin, showP
   let failed = 0;
   const ok = (name, good, detail) => { console.log(`${good ? 'PASS' : 'FAIL'}  ${name}${good ? '' : '  → ' + JSON.stringify(detail)}`); if (!good) failed++; };
   const until = async (f, ms = 15000) => { const end = Date.now() + ms; while (Date.now() < end) { const v = await f(); if (v) return v; await sleep(50); } return false; };
-  const shoot = async name => { const d = screen.getPrimaryDisplay(); const [s] = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: Math.round(d.bounds.width * d.scaleFactor), height: Math.round(d.bounds.height * d.scaleFactor) } }); fs.writeFileSync(path.join(OUT, name + '.png'), s.thumbnail.toPNG()); };
+  const shoot = async name => { for (const w of [panel, overlayWin]) w.setContentProtection(false); await sleep(500); const d = screen.getPrimaryDisplay(); const [s] = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: Math.round(d.bounds.width * d.scaleFactor), height: Math.round(d.bounds.height * d.scaleFactor) } }); fs.writeFileSync(path.join(OUT, name + '.png'), s.thumbnail.toPNG()); for (const w of [panel, overlayWin]) w.setContentProtection(true); };
   const did = async (steps, answer) => {
     agent.reset(); await sleep(50); agent.send(JSON.stringify(steps));
     const asked = [];
@@ -22,7 +22,7 @@ module.exports = async ({ agent, live, computer, store, panel, overlayWin, showP
   const folder = fs.mkdtempSync(path.join(os.homedir(), 'freefall-test-'));
   try {
     ok('screen control is available', computer.available);
-    showSettings(); await sleep(1500);
+    showSettings(); const t0 = Date.now(); ok('the window opens', await until(() => settings().isVisible())); console.log('INFO  opened after', Date.now() - t0, 'ms'); await sleep(1500);
     const wc = settings().webContents;
     ok('settings page fills in', await wc.executeJavaScript(`document.querySelectorAll('#levels button').length === 4 && document.getElementById('model').options.length > 0 && !document.getElementById('welcome').hidden`));
     await shoot('1-welcome');
@@ -64,7 +64,8 @@ module.exports = async ({ agent, live, computer, store, panel, overlayWin, showP
 
     await did([[fn('draw', { shapes: [{ kind: 'circle', ...at(150, 80), x2: at(400, 200).x, y2: at(400, 200).y }, { kind: 'arrow', ...at(600, 300), x2: at(420, 180).x, y2: at(420, 180).y, color: 'yellow' }, { kind: 'text', ...at(520, 300), text: 'Click here', color: 'green' }] }), fn('show_text', { text: 'Trains: 8:15, 8:45, 9:15', color: 'yellow' })]]);
     await sleep(600); await shoot('2-drawing');
-    ok('draws on the screen', await overlayWin.webContents.executeJavaScript(`document.querySelectorAll('ellipse,path,text').length`) === 3 && overlayWin.isVisible());
+    if (!computer.canDraw) ok('no drawing without transparency, and text in a small window', /^Failed/.test(outputs()[0]) && overlayWin.isVisible() && overlayWin.getBounds().width <= 640, [outputs(), overlayWin.getBounds()]);
+    else ok('draws on the screen', await overlayWin.webContents.executeJavaScript(`document.querySelectorAll('ellipse,path,text').length`) === 3 && overlayWin.isVisible());
     computer.clear();
 
     const f = path.join(folder, 'a.txt');

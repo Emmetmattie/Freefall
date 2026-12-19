@@ -18,7 +18,7 @@ F.on('draw', shapes => {
 });
 F.on('card', c => {
   const ok = v => typeof v === 'string' && CSS.supports('color', v) ? v : '';
-  card.textContent = c.text; card.style.color = ok(c.color); card.style.background = ok(c.background); card.hidden = false;
+  document.body.classList.toggle('small', !!c.small); card.textContent = c.text; card.style.color = ok(c.color); card.style.background = ok(c.background); card.hidden = false;
   clearTimeout(fade); fade = setTimeout(() => { card.hidden = true; if (!svg.childElementCount) F.tell('overlayEmpty'); }, Math.min(60, 6 + c.text.length / 12) * 1000);
 });
 F.on('clear', () => { clearTimeout(fade); svg.replaceChildren(); card.hidden = true; });

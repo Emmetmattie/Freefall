@@ -53,6 +53,7 @@ function windows() {
         for (let i = 0; i < line.length; i++) { unicode(line.charCodeAt(i)); if (i % 8 === 7) await sleep(8); }
       }
     },
+    composited: () => true,
     escDown: () => (GetAsyncKeyState(0x1B) & 0x8000) !== 0,
   };
 }
@@ -66,6 +67,7 @@ function x11() {
   const XQueryKeymap = X.func('int XQueryKeymap(void *d, _Out_ uint8 *keys)');
   const FakeKey = T.func('int XTestFakeKeyEvent(void *d, uint code, int down, ulong delay)'), FakeButton = T.func('int XTestFakeButtonEvent(void *d, uint b, int down, ulong delay)');
   const FakeMotion = T.func('int XTestFakeMotionEvent(void *d, int screen, int x, int y, ulong delay)');
+  const XInternAtom = X.func('ulong XInternAtom(void *d, const char *name, int only)'), XGetSelectionOwner = X.func('ulong XGetSelectionOwner(void *d, ulong sel)'), XDefaultScreen = X.func('int XDefaultScreen(void *d)');
   const d = XOpenDisplay(null); if (!d) throw new Error("Couldn't reach the X11 display.");
   const min = [0], max = [0]; XDisplayKeycodes(d, min, max);
   const n = v => Number(v);
@@ -101,6 +103,8 @@ function x11() {
         }
       } finally { if (spare) { XChangeKeyboardMapping(d, spare, 2, [0, 0], 1); XSync(d, 0); } }
     },
+    /** Whether this desktop can show see-through windows. */
+    composited: () => n(XGetSelectionOwner(d, XInternAtom(d, '_NET_WM_CM_S' + XDefaultScreen(d), 0))) !== 0,
     escDown: () => { const k = Buffer.alloc(32), c = XKeysymToKeycode(d, 0xFF1B); XQueryKeymap(d, k); return (k[c >> 3] & (1 << (c & 7))) !== 0; },
   };
 }

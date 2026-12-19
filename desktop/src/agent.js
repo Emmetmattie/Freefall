@@ -206,7 +206,7 @@ class Agent extends EventEmitter {
     } else switch (c.name) {
       case 'open_app': out = await ask(every, `Open ${a.name}`) ? gone() || await shell.openApp(String(a.name || '')) : no; break;
       case 'open_url': out = await ask(every, `Open ${a.url}`) ? gone() || await computer.openURL(String(a.url || '')) : no; break;
-      case 'draw': if (a.clear_first) computer.clear(); computer.draw(a.shapes || []); out = 'Drawn.'; break;
+      case 'draw': if (a.clear_first) computer.clear(); out = computer.draw(a.shapes || []) === false ? "Failed: this desktop can't show drawings. Say where it is in words instead." : 'Drawn.'; break;
       case 'clear_drawings': computer.clear(); out = 'Cleared.'; break;
       case 'show_text': computer.showText(a.text, a.color, a.background); out = 'Shown to the user.'; break;
       case 'remember': case 'forget':
