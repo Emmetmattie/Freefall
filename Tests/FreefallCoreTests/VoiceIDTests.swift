@@ -11,7 +11,10 @@ final class VoiceIDTests: XCTestCase {
         let f = FileManager.default.temporaryDirectory.appendingPathComponent("v-\(UUID()).wav")
         let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/bin/say")
         p.arguments = ["-v", voice, "-o", f.path, "--data-format=LEI16@16000", text]
-        try p.run(); p.waitUntilExit()
+        try p.run(); // macOS's `say` sometimes hangs: skip rather than wait forever.
+        let give = Date().addingTimeInterval(20)
+        while p.isRunning, Date() < give { usleep(50_000) }
+        if p.isRunning { kill(p.processIdentifier, SIGKILL); throw XCTSkip("say hung") }
         defer { try? FileManager.default.removeItem(at: f) }
         let d = try Data(contentsOf: f)
         guard d.count > 44 else { throw XCTSkip("no voice \(voice)") }
@@ -129,5 +132,16 @@ final class MicSamplesTests: XCTestCase {
             let err = zip(out.dropFirst(4), expect.dropFirst(4)).map { abs($0 - $1) }.max()!
             XCTAssertLessThan(err, 0.08, "\(ch) ch interleaved \(inter)")   // the anti-alias filter softens a little
         }
+    }
+
+    func testQuickWakeWordClips() throws {
+        let long: [[Float]] = [[1, 0, 0], [0.99, 0.14, 0]], quick: [[Float]] = [[0, 1, 0], [0.1, 0.99, 0]]
+        XCTAssertFalse(VoiceProfile(prints: long).check([0, 1, 0]).owner)
+        let p = VoiceProfile(prints: long, quick: quick)
+        XCTAssertTrue(p.check([0, 1, 0]).owner)
+        XCTAssertFalse(p.check([0, 0, 1]).owner)
+        // A voice saved before this still loads.
+        let old = try JSONDecoder().decode(VoiceProfile.self, from: Data(#"{"prints":[[1,0,0]],"threshold":0.6}"#.utf8))
+        XCTAssertNil(old.quick); XCTAssertTrue(old.check([1, 0, 0]).owner)
     }
 }

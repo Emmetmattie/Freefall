@@ -1,6 +1,7 @@
 import AppKit
 import Carbon.HIToolbox
 import ScreenCaptureKit
+import IOKit.pwr_mgt
 import FreefallCore
 
 /// Captures the screen and posts real mouse and keyboard events.
@@ -77,9 +78,15 @@ import FreefallCore
     }
 
     private func capture(width maxW: Int, keepGeometry: Bool) async throws -> Screenshot {
-        let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
-        guard let d = content.displays.first(where: { $0.displayID == display }) ?? content.displays.first else {
-            throw APIError(status: 0, message: "No display found.")
+        // Just after sleep there is no display for a moment: wake the screen and wait for it.
+        var found: SCShareableContent?
+        for i in 0..<(keepGeometry ? 16 : 1) {
+            if let c = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true), !c.displays.isEmpty { found = c; break }
+            if i == 0, keepGeometry { wakeScreen() }
+            try await Task.sleep(for: .milliseconds(500))
+        }
+        guard let content = found, let d = content.displays.first(where: { $0.displayID == display }) ?? content.displays.first else {
+            throw APIError(status: 0, message: "I can't see the screen: it's asleep or the lid is closed. Open it and ask again.")
         }
         // Our own panel and drawings stay out of the model's view.
         let me = content.applications.filter { $0.processID == getpid() }
@@ -97,6 +104,11 @@ import FreefallCore
             throw APIError(status: 0, message: "Could not encode the screen.")
         }
         return Screenshot(data: jpg, mime: "image/jpeg", width: img.width, height: img.height)
+    }
+
+    private func wakeScreen() {
+        var id = IOPMAssertionID(0)
+        IOPMAssertionDeclareUserActivity("Freefall is working" as CFString, kIOPMUserActiveLocal, &id)
     }
 
     private func num(_ v: Any?) -> Double { (v as? NSNumber)?.doubleValue ?? 0 }
@@ -291,4 +303,5 @@ import FreefallCore
 
     func draw(_ shapes: [JSON]) { overlay.add(shapes, scale: scale, on: bounds) }
     func clearDrawings() { overlay.clear() }
+    func showText(_ text: String, color: String?, background: String?) { overlay.show(text, color: color, background: background, on: CGDisplayBounds(display)) }
 }

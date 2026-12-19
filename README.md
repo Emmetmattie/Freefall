@@ -23,6 +23,8 @@ Open the app and follow the welcome page: API key, permissions, security level, 
 - "Jarvis" wake word, recognized on the Mac
 - Answers only your voice, if you teach it
 - Files, terminal commands and web search
+- Draws on the screen to show you where to click, and puts text answers on screen
+- Remembers what you ask it to
 - Any MCP server
 - iMessage: text yourself "Jarvis, …"
 - Slices and prints on Bambu Lab printers, and designs in Autodesk Fusion
@@ -46,7 +48,7 @@ At every level, if OpenAI flags a step as a possible trick, Freefall stops and a
 
 ## Privacy
 
-Freefall has no server and no analytics. Screenshots, requests and the files it reads go to the AI provider you choose; voice chats go to OpenAI. Wake-word audio and your voiceprint stay on the Mac. Keys are in the Keychain.
+Freefall has no server and no analytics. Screenshots, requests and the files it reads go to the AI provider you choose; voice chats go to OpenAI. Wake-word audio and your voiceprint stay on the Mac. Keys are in the Keychain. Things you ask it to remember are kept in a file on the Mac and sent to the AI with each request.
 
 ## Credits
 

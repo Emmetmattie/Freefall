@@ -80,6 +80,8 @@ final class MockAPI: URLProtocol {
     var userTookOver = false
     var onPerform: (() -> Void)?
     var drawn = 0
+    var texts: [String] = []
+    func showText(_ t: String, color: String?, background: String?) { texts.append(t) }
     func screenshot() async throws -> Screenshot { userTookOver = false; return Screenshot(data: Data([1]), mime: "image/jpeg", width: 100, height: 100) }
     func perform(_ a: JSON) async throws { done.append(a["type"] as! String); onPerform?() }
     func openApp(_ n: String) async -> String { done.append("app:" + n); return "ok" }
@@ -257,6 +259,29 @@ final class MockAPI: URLProtocol {
         await until("finish") { !self.agent.isRunning }
         let live = agent.history.filter { $0.hasLiveImage }
         XCTAssertLessThan(live.count, 20)
+    }
+    func testRemembersAndShowsText() async throws {
+        let f = FileManager.default.temporaryDirectory.appendingPathComponent("mem-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: f) }
+        agent.memory = Memory(file: f)
+        cfg.fullAccess = false; cfg.approveEverything = false
+        MockAPI.steps = [.fn("remember", #"{"text":"I take the 8:15 train"}"#), .say("ok")]
+        agent.send("remember that")
+        await until("asks") { self.agent.approval != nil }
+        agent.answerApproval(false)
+        await until("finish") { !self.agent.isRunning }
+        XCTAssertEqual(agent.memory.facts, [])
+
+        cfg.fullAccess = true
+        MockAPI.steps = [.fn("remember", #"{"text":"I take the 8:15 train"}"#), .fn("show_text", #"{"text":"Hi","color":"red"}"#), .say("ok")]
+        MockAPI.bodies = []
+        agent.send("remember that")
+        await until("finish") { !self.agent.isRunning }
+        XCTAssertEqual(Memory(file: f).facts, ["I take the 8:15 train"])
+        XCTAssertEqual(mac.texts, ["Hi"])
+        XCTAssertTrue((MockAPI.bodies[1].json["instructions"] as! String).contains("8:15 train"))
+        XCTAssertEqual(try FileManager.default.attributesOfItem(atPath: f.path)[.posixPermissions] as? Int, 0o600)
+        XCTAssertEqual(agent.memory.remove("8:15"), "Forgot 1.")
     }
     func testFullAccessDropsPermissionPromptsButKeepsSafetyChecks() async {
         cfg.fullAccess = true

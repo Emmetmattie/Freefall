@@ -86,6 +86,9 @@ struct SettingsView: View {
             Section("Connections") {
                 ConnectionsView(connections: app.connections)
             }
+            Section("Memory") {
+                MemoryView(memory: app.agent.memory)
+            }
             Section("Custom instructions") {
                 TextEditor(text: $store.custom).frame(height: 70).font(.body)
                 Text("For example: use Apple Mail for email.").font(.caption).foregroundStyle(.secondary)
@@ -239,6 +242,25 @@ struct ConnectionsView: View {
     }
 }
 
+struct MemoryView: View {
+    let memory: Memory
+    @State private var facts: [String] = []
+    private let tick = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
+    var body: some View {
+        ForEach(facts, id: \.self) { f in
+            HStack {
+                Text(f); Spacer()
+                Button { _ = memory.remove(f); facts = memory.facts } label: { Image(systemName: "trash") }
+                    .buttonStyle(.borderless).help("Forget")
+            }
+        }
+        Text(facts.isEmpty ? "Nothing yet. Say “Jarvis, remember that I take the 8:15 train”." : "Kept on this Mac, and sent to the AI with each request.")
+            .font(.caption).foregroundStyle(.secondary)
+            .onAppear { facts = memory.facts }
+            .onReceive(tick) { _ in facts = memory.facts }
+    }
+}
+
 struct TextingView: View {
     @ObservedObject var store: Store
     @ObservedObject var app: AppModel
@@ -278,7 +300,7 @@ struct VoiceSection: View {
             switch app.voiceStep {
             case .recording(let n, let line):
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(n > 0 ? "Read this out loud (\(n) of \(AppModel.enrollLines.count)):" : "Listening:").font(.caption).foregroundStyle(.secondary)
+                    Text(n > 0 ? "Read this out loud (\(n) of \(AppModel.enrollLines.count + 4)):" : "Listening:").font(.caption).foregroundStyle(.secondary)
                     Text(line).font(.title3.weight(.medium))
                     HStack(spacing: 6) { PulseDot(color: .red, active: true); Text("Recording").font(.caption) }
                 }
@@ -295,7 +317,10 @@ struct VoiceSection: View {
                     Button("Forget My Voice", role: .destructive) { app.forgetVoice() }
                 }
             }.disabled(busy)
-            Text("Takes about 20 seconds: you read three short lines. Your voiceprint stays on this Mac. With this on, “Jarvis” only wakes for you, and in a conversation it ignores anyone else.")
+            if let p = app.voiceProfile, p.quick == nil {
+                Text("Press Teach It Again: it now also learns how you say “Jarvis” by itself, so a quick “Jarvis” works.").font(.callout).foregroundStyle(.orange)
+            }
+            Text("Takes about 30 seconds: you read three short lines, then say “Jarvis” four times. Your voiceprint stays on this Mac. With this on, “Jarvis” only wakes for you, and in a conversation it ignores anyone else.")
                 .font(.caption).foregroundStyle(.secondary)
         }
     }

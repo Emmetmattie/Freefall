@@ -17,10 +17,14 @@ public struct Screenshot {
     func openURL(_ url: String) async -> String
     func draw(_ shapes: [JSON])
     func clearDrawings()
+    /// Shows a line or a few of text on screen for a while. Colours are names or #RRGGBB.
+    func showText(_ text: String, color: String?, background: String?)
     /// True if the user touched the mouse or keyboard since the last screenshot.
     var userTookOver: Bool { get set }
     func waitForUserIdle() async throws
 }
+
+public extension Computer { func showText(_ text: String, color: String?, background: String?) {} }
 
 public struct AgentSettings {
     public var providers: [Provider] = ProviderCatalog.defaults
@@ -44,6 +48,7 @@ public struct AgentSettings {
     public enum Phase: Equatable { case idle, thinking, acting }
 
     @Published public private(set) var phase = Phase.idle
+    public var memory = Memory()
     @Published public private(set) var said = ""
     @Published public private(set) var error: String?
     @Published public private(set) var approval: String?
@@ -277,6 +282,15 @@ public struct AgentSettings {
             if args["clear_first"] as? Bool == true { computer.clearDrawings() }
             computer.draw(args["shapes"] as? [JSON] ?? [])
             result = "Drawn. Your drawings are visible to the user but not in your screenshots."
+        case "show_text":
+            computer.showText(args["text"] as? String ?? "", color: args["color"] as? String, background: args["background"] as? String)
+            result = "Shown to the user."
+        case "remember", "forget":
+            let what = args["text"] as? String ?? ""
+            let adding = call.name == "remember"
+            // Asked below Full Access: a page that tricks the AI must not plant something lasting.
+            if !full, !(await approve("\(adding ? "Remember" : "Forget") this?\n\n\(what)")) { result = "The user declined." }
+            else { result = adding ? memory.add(what) : memory.remove(what) }
         case "clear_drawings":
             computer.clearDrawings(); result = "Cleared."
         case let name where name.hasPrefix("mcp_"):
@@ -360,7 +374,8 @@ public struct AgentSettings {
     // MARK: request
 
     private func makeBody(_ cfg: AgentSettings, _ p: Provider) -> JSON {
-        let instr = Self.instructions(p.backend, cfg.customInstructions, fullAccess: cfg.fullAccess,
+        let notes = [cfg.customInstructions, memory.prompt].filter { !$0.isEmpty }.joined(separator: "\n\n")
+        let instr = Self.instructions(p.backend, notes, fullAccess: cfg.fullAccess,
                                       sourceDir: rebuildSelf == nil ? nil : cfg.sourceDir)
         if p.backend == .responses {
             var body: JSON = [
@@ -504,6 +519,11 @@ public struct AgentSettings {
             fn("open_url", "Open an http or https address in the default browser.", ["url": str], ["url"]),
             fn("draw", "Draw on a transparent layer over the screen, in screenshot coordinates. circle, rect: opposite corners x,y and x2,y2. arrow, line: from x,y to x2,y2. text: top-left at x,y.",
                ["shapes": ["type": "array", "items": shape] as JSON, "clear_first": ["type": "boolean"]], ["shapes"]),
+            fn("show_text", "Show a short text answer on screen, when reading beats listening: lists, numbers, steps, wording, or when the user asks. A new one replaces the old; it fades by itself.",
+               ["text": str, "color": ["type": "string", "description": "Optional text colour: a name or #RRGGBB."],
+                "background": ["type": "string", "description": "Optional background colour: a name or #RRGGBB."]], ["text"]),
+            fn("remember", "Save one short fact or preference for all future sessions. Only when the user asks you to remember something. Never passwords, codes or card numbers.", ["text": str], ["text"]),
+            fn("forget", "Forget saved facts that contain this text.", ["text": str], ["text"]),
             fn("clear_drawings", "Remove everything you drew.", [:], []),
         ]
         let path: JSON = ["type": "string", "description": "Absolute, ~ or home-relative path."]

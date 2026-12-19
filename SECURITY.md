@@ -12,6 +12,7 @@ Please use GitHub's private "Report a vulnerability" button on the Security tab,
 - Connected-service sign-ins and API keys are kept in the Keychain. A token you paste by hand for a service is kept in `mcp.json`, readable only by your account.
 - The app uses the hardened runtime, so other programs can't load code into it.
 - The voice model must match a pinned checksum.
+- Below Full Access, saving or forgetting a memory asks first, so a page can't quietly plant one.
 - The voice lock refuses everyone if its voiceprint or model goes missing.
 
 ## Known limits

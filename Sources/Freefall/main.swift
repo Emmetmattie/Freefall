@@ -51,6 +51,7 @@ enum Hotkey {
     private var settings: NSWindow?
     private var status: NSStatusItem!
     private var lastEscape = Date.distantPast
+    private var awake: NSObjectProtocol?
 
     func applicationWillTerminate(_: Notification) { connections.closeAll() }
 
@@ -153,7 +154,14 @@ enum Hotkey {
         }.store(in: &watch)
         store.$voiceLock.dropFirst().sink { [weak self] _ in DispatchQueue.main.async { self?.applyVoiceLock() } }.store(in: &watch)
         applyVoiceLock()
-        wake.onStranger = { [weak self] in self?.buddy.flash(.confused, for: 1.5) }
+        wake.onStranger = { [weak self] in
+            guard let self else { return }
+            buddy.flash(.confused, for: 1.5)
+            if let p = voiceProfile, p.quick == nil {
+                computer.chooseDisplay()
+                computer.showText("I didn't recognise that voice. If it was you, open Settings › Your Voice and press Teach It Again, so I learn how you say “Jarvis”.", color: nil, background: nil)
+            }
+        }
         live.onStranger = { [weak self] in self?.buddy.flash(.confused, for: 1.2) }
         wake.onHeardName = { [weak self] in Chime.wake(); self?.glow.play(); self?.buddy.flash(.hello, for: 1.6) }
         wake.onWake = { [weak self] rest in
@@ -169,6 +177,13 @@ enum Hotkey {
                 if on, key, idle { Task { await self.wake.start() } } else { self.wake.stop() }
             }.store(in: &watch)
         live.onTask = { [weak self] in self?.send($0) }
+        live.onShowText = { [weak self] in self?.computer.showText($0, color: $1, background: $2) }
+        // The screen stays on while it works; it can't see a sleeping one.
+        agent.$phase.map { $0 != .idle }.removeDuplicates().sink { [weak self] busy in
+            guard let self else { return }
+            if busy, awake == nil { awake = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .idleDisplaySleepDisabled], reason: "Freefall is working") }
+            else if !busy, let a = awake { ProcessInfo.processInfo.endActivity(a); awake = nil }
+        }.store(in: &watch)
         live.onStop = { [weak self] in self?.agent.stop() }
         live.onCost = { [weak self] in self?.agent.addCost($0) }
         live.onEnded = { [weak self] in self?.mic?.cancel(); self?.mic = nil; self?.audio.stop() }
@@ -249,6 +264,16 @@ enum Hotkey {
                 await temp.add(server)
                 t.write("connection \(server.id): \(temp.status(server.id))")
                 agent.connections = temp
+            }
+            // --card file: draw whatever is on the overlay to a picture, every second.
+            if let f = arg("--card") {
+                Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+                    MainActor.assumeIsolated {
+                        guard let self, self.computer.overlay.card != nil else { return }
+                        let r = ImageRenderer(content: OverlayView(model: self.computer.overlay).frame(width: 1100, height: 600).background(.gray))
+                        if let t = r.nsImage?.tiffRepresentation { try? NSBitmapImageRep(data: t)?.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: f)) }
+                    }
+                }
             }
             // --welcome dir: draw every page of the welcome window to pictures.
             if let dir = arg("--welcome") {
@@ -522,7 +547,20 @@ enum Hotkey {
             guard prints.count == Self.enrollLines.count else {
                 voiceStep = .failed("Couldn't hear enough. Check the mic and try again somewhere quieter."); return
             }
-            let p = VoiceProfile(prints: prints)
+            // Then the wake word by itself, which is what it usually has to go on.
+            var quick: [[Float]] = []
+            attempts = 0
+            while quick.count < 4, attempts < 8 {
+                attempts += 1
+                voiceStep = .recording(Self.enrollLines.count + quick.count + 1, "Jarvis")
+                try? await Task.sleep(for: .seconds(2.5))
+                let audio = wake.recentAudio(seconds: 2.5)
+                if let e = await Task.detached(operation: { try? id.embed(audio) }).value { quick.append(e) }
+            }
+            guard quick.count == 4 else {
+                voiceStep = .failed("Couldn't hear “Jarvis” clearly. Try again, a bit louder."); return
+            }
+            let p = VoiceProfile(prints: prints, quick: quick)
             do { try p.save() } catch { voiceStep = .failed("Couldn't save: \(error.localizedDescription)"); return }
             voiceProfile = p
             store.voiceLock = true
@@ -725,7 +763,11 @@ enum Hotkey {
 
     func registerHotkey() { Hotkey.register(min(max(store.hotkey, 0), Hotkey.choices.count - 1)) }
 
-    @objc func toggle() { panel.isVisible ? hide() : show() }
+    /// The shortcut starts it, and stops it when it's doing something.
+    @objc func toggle() {
+        if !panel.isVisible, agent.isRunning || live.state != .off { stop(); live.end(); computer.overlay.clear(); return }
+        panel.isVisible ? hide() : show()
+    }
     /// Shows the typing bar if the user wants it around.
     func reveal() { if store.typingBar { show() } }
     func show() {
@@ -773,7 +815,8 @@ enum Hotkey {
         guard live.state == .off else { return }
         live.look = store.watchScreen && store.security != .locked ? { [weak self] in await self?.computer.glance() } : nil
         live.start(socket: OpenAISocket(key: key, model: store.voiceModel), speaker: audio,
-                   model: store.voiceModel, voice: store.voice, custom: store.liveInstructions, firstWords: firstWords)
+                   model: store.voiceModel, voice: store.voice,
+                   custom: [store.liveInstructions, agent.memory.prompt].filter { !$0.isEmpty }.joined(separator: "\n\n"), firstWords: firstWords)
         // One stream keeps microphone chunks in order.
         let (chunks, feed) = AsyncStream<Data>.makeStream(bufferingPolicy: .bufferingNewest(50))
         do { try audio.start { feed.yield($0) } } catch {

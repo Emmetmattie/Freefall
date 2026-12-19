@@ -111,7 +111,10 @@ public enum VoiceError: LocalizedError {
 public struct VoiceProfile: Codable, Equatable {
     public var prints: [[Float]]
     public var threshold: Float
+    /// Clips of just "Jarvis". One word sounds too unlike whole sentences to compare with them.
+    public var quick: [[Float]]?
 
+    public static let quickBar: Float = 0.65
     public static let file = VoiceID.folder.appendingPathComponent("voice.json")
 
     /// The average of the clips, unit length.
@@ -125,8 +128,8 @@ public struct VoiceProfile: Codable, Equatable {
 
     /// The bar sits a little below how alike the user's own clips are (each against the others),
     /// kept between 0.45 and 0.65. Different people score about 0.2; the same person 0.7–0.9.
-    public init(prints: [[Float]]) {
-        self.prints = prints
+    public init(prints: [[Float]], quick: [[Float]]? = nil) {
+        self.prints = prints; self.quick = quick
         let own = prints.indices.map { i -> Float in
             let rest = prints.enumerated().filter { $0.offset != i }.map(\.element)
             return rest.isEmpty ? 0.75 : VoiceID.cosine(prints[i], Self.centroid(rest))
@@ -137,7 +140,10 @@ public struct VoiceProfile: Codable, Equatable {
     /// How alike `print` is to the owner, and whether that's enough.
     public func check(_ print: [Float]) -> (score: Float, owner: Bool) {
         let s = VoiceID.cosine(Self.centroid(prints), print)
-        return (s, s >= threshold)
+        guard let quick, !quick.isEmpty else { return (s, s >= threshold) }
+        // In tests with nine voices, strangers reached 0.54 at most here; the same voice was always above 0.8.
+        let q = VoiceID.cosine(Self.centroid(quick), print)
+        return (max(s, q), s >= threshold || q >= Self.quickBar)
     }
 
     public static func load(from url: URL = file) -> VoiceProfile? {
