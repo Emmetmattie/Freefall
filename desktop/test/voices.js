@@ -5,9 +5,10 @@
 //   node test/voices.js          checks the shipped settings
 const path = require('path'), fs = require('fs'), sherpa = require('sherpa-onnx-node'), { Spotter } = require('../src/spotter');
 const DIR = path.join(__dirname, '..', 'wake'), V = path.join(DIR, 'voice'), RATE = 24000;
-const tts = new sherpa.OfflineTts({ model: { vits: { model: path.join(V, fs.readdirSync(V).find(f => f.endsWith('.onnx'))), tokens: path.join(V, 'tokens.txt'), dataDir: path.join(V, 'espeak-ng-data') }, numThreads: 4, provider: 'cpu', debug: 0 }, maxNumSentences: 1 });
+const tts = new sherpa.OfflineTts({ model: { vits: { model: path.join(V, 'vits-vctk.int8.onnx'), tokens: path.join(V, 'tokens.txt'), lexicon: path.join(V, 'lexicon.txt') }, numThreads: 4, provider: 'cpu', debug: 0 }, maxNumSentences: 1 });
 function speak(text, sid, speed = 1) {
-  const a = tts.generate({ text, sid, speed }), n = Math.floor(a.samples.length * RATE / a.sampleRate), o = new Float32Array(n);
+  const a = tts.generate({ text, sid, speed }); if (!a?.samples?.length) throw new Error('No speech for: ' + text);
+  const n = Math.floor(a.samples.length * RATE / a.sampleRate), o = new Float32Array(n);
   for (let i = 0; i < n; i++) { const t = i * a.sampleRate / RATE, k = Math.floor(t); o[i] = a.samples[k] + ((a.samples[k + 1] || 0) - a.samples[k]) * (t - k); }
   return o;
 }
@@ -30,7 +31,7 @@ const NO = ['The service at the harvest festival was nervous and slow.', 'Travis
   'I think we should leave before it starts to rain again.', 'She was going to tell you about the new job this evening.', 'The journey takes about an hour if the traffic is light.', 'Elvis has left the building, and so has Mavis.', 'Just give us a minute and the jarring noise will stop.'];
 const people = Number(process.argv[3]) || 40, good = [], bad = []; let seconds = 0;
 for (let p = 0; p < people; p++) {
-  const sid = (p * 37) % 900, speed = 0.85 + (p % 5) * 0.09, snr = [25, 15, 8][p % 3];
+  const sid = (p * 37) % 109, speed = 0.85 + (p % 5) * 0.09, snr = [25, 15, 8][p % 3];
   for (const t of YES) good.push({ t, snr, x: room(speak(t, sid, speed), snr) });
   for (let k = 0; k < 5; k++) { const x = room(speak(NO[(p + k * 2) % NO.length], sid, speed), snr); seconds += x.length / RATE; bad.push({ t: NO[(p + k * 2) % NO.length], x }); }
 }

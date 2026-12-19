@@ -2,7 +2,7 @@
 // Gets the wake word model (Apache-2.0, https://github.com/k2-fsa/sherpa-onnx), and with --voices a test voice, at build time.
 const { createHash } = require('crypto'), { execFileSync } = require('child_process'), fs = require('fs'), path = require('path');
 const BASE = 'https://github.com/k2-fsa/sherpa-onnx/releases/download/';
-const MODEL = 'sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01', VOICE = 'vits-piper-en_US-libritts_r-medium-int8';
+const MODEL = 'sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01', VOICE = 'vits-vctk';
 async function get(url, sha, name) {
   const b = Buffer.from(await (await fetch(url)).arrayBuffer()), got = createHash('sha256').update(b).digest('hex');
   if (got !== sha) throw new Error(`${name}: wrong checksum ${got}`);
@@ -14,5 +14,5 @@ async function get(url, sha, name) {
   for (const p of ['encoder', 'decoder', 'joiner']) fs.copyFileSync(path.join(__dirname, MODEL, `${p}-epoch-12-avg-2-chunk-16-left-64.int8.onnx`), path.join(__dirname, p + '.onnx'));
   fs.copyFileSync(path.join(__dirname, MODEL, 'tokens.txt'), path.join(__dirname, 'tokens.txt'));
   fs.rmSync(path.join(__dirname, MODEL), { recursive: true });
-  if (process.argv.includes('--voices')) { await get(`${BASE}tts-models/${VOICE}.tar.bz2`, '7e4552e239988f4896872822b56e99e0e9e00958164e3f6bdf5ee14391fbe829', 'voice'); fs.rmSync(path.join(__dirname, 'voice'), { recursive: true, force: true }); fs.renameSync(path.join(__dirname, VOICE), path.join(__dirname, 'voice')); }
+  if (process.argv.includes('--voices')) { await get(`${BASE}tts-models/${VOICE}.tar.bz2`, '4f0a02db66914b3760b144cebc004e65dd4d1aeef43379f2b058849e74002490', 'voice'); fs.rmSync(path.join(__dirname, 'voice'), { recursive: true, force: true }); fs.renameSync(path.join(__dirname, VOICE), path.join(__dirname, 'voice')); }
 })().catch(e => { console.error(e); process.exit(1); });
