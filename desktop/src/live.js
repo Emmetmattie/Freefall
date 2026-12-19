@@ -69,13 +69,18 @@ class Live extends EventEmitter {
   out(j) { if (this.ws?.readyState === 1) this.ws.send(JSON.stringify(j)); }
   /** What was said while connecting is kept, so the first words aren't lost. */
   hear(pcm) {
-    if (this.state === 'connecting') { this.early.push(pcm); if (this.early.length > 100) this.early.shift(); }
-    else if (this.state === 'on') this.append(pcm);
+    if (this.state === 'on' && !this.woken) return this.append(pcm);
+    if (this.state === 'off') return;
+    this.early.push(pcm); if (this.early.length > 100) this.early.shift();
+    if (this.state === 'on') this.ready();
   }
+  /** After the name, waits up to 1.5 s to learn whether a request follows or it was just the name. */
   ready() {
-    const early = this.early, w = this.woken; this.early = []; this.woken = null;
+    const w = this.woken, early = this.early;
     // The name's own ending spills into the first chunks; anything loud after that is a request.
     const spoke = !w || early.slice(2).filter(p => rms(p) > Math.max(250, w.floor * 4)).length >= 4;
+    if (!spoke && early.length < 15) return;
+    this.early = []; this.woken = null;
     if (spoke) for (const p of [...(w?.audio || []), ...early]) this.append(p);
     else this.tell('The user just called you by name and is waiting. Greet them in two or three words.');
   }

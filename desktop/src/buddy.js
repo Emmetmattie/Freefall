@@ -4,17 +4,18 @@ const W = 180, H = 108, ROOM = { w: 260, h: 132 };
 
 /** The little guy at the top middle of the monitor. Events: wiggle, pushed. */
 class Buddy extends EventEmitter {
-  /** `mood` gives [mood, busy]; `on` whether to show him; `canSee` whether see-through windows work. */
-  constructor({ window, mood, on, wiggleOn, quiet, canSee }) {
-    super(); Object.assign(this, { window, mood, on, wiggleOn, quiet, canSee, shown: false, since: 0, flashing: null, dismissed: false, sent: '', limit: null, w: new Wiggle(), p: new Push(W, H) });
+  /** `mood` gives [mood, busy]; `enabled` whether to show him; `canSee` whether see-through windows work. */
+  constructor({ window, mood, enabled, wiggleOn, quiet, canSee }) {
+    super(); Object.assign(this, { window, mood, enabled, wiggleOn, quiet, canSee, shown: false, since: 0, flashing: null, dismissed: false, sent: '', limit: null, w: new Wiggle(), p: new Push(W, H) });
     setInterval(() => this.tick(), 100); this.watch();
   }
   flash(mood, ms) { this.flashing = { mood, until: Date.now() + ms }; this.dismissed = false; this.tick(); }
   tick() {
+    if (this.window.isDestroyed()) return;   // quitting
     const now = Date.now(); if (this.flashing && this.flashing.until < now) this.flashing = null;
     let [mood, busy] = this.mood(); if (this.flashing) { mood = this.flashing.mood; busy = true; }
     if (!busy) this.dismissed = false; else if (!this.dismissed) this.quietSince = now;
-    const show = this.on() && !this.dismissed && now - (this.quietSince ?? -1e9) < 2500;
+    const show = this.enabled() && !this.dismissed && now - (this.quietSince ?? -1e9) < 2500;
     if (show && !this.shown) { this.place(screen.getDisplayNearestPoint(screen.getCursorScreenPoint())); this.since = now; }
     this.shown = show; this.send(mood);
   }
@@ -24,9 +25,10 @@ class Buddy extends EventEmitter {
     this.window.showInactive(); this.window.setAlwaysOnTop(true, 'screen-saver');
   }
   send(mood = this.lastMood) { this.lastMood = mood; const m = { mood, shown: this.shown, limit: this.limit, flat: !this.canSee() }, s = JSON.stringify(m); if (s !== this.sent) { this.sent = s; this.window.webContents.send('buddy', m); } }
-  gone() { if (!this.shown) this.window.hide(); }
+  gone() { if (!this.shown && !this.window.isDestroyed()) this.window.hide(); }
   /** Follows the pointer, closely only near the top or while he's out. */
   watch() {
+    if (this.window.isDestroyed()) return;
     const p = screen.getCursorScreenPoint(), b = screen.getDisplayNearestPoint(p).bounds, y = p.y - b.y;
     if (!this.quiet()) {
       const out = this.shown && this.at && Date.now() - this.since > 700, r = out ? this.p.feed(p.x - this.at.x, p.y - this.at.y, true) : this.p.feed(0, 0, false);

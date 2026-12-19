@@ -19,7 +19,7 @@ const live = new Live();
 if (!testing && !app.requestSingleInstanceLock()) app.quit();
 app.on('second-instance', () => showPanel(true));
 app.on('window-all-closed', () => {});
-app.on('before-quit', () => { quitting = true; live.end(); });
+app.on('before-quit', () => { quitting = true; live.end(); wake?.set(false); });
 
 function windowFor(page, o) {
   const w = new BrowserWindow({ show: false, icon: ICON, ...o, webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false, autoplayPolicy: 'no-user-gesture-required' } });
@@ -97,7 +97,7 @@ function mood() {
   if (agent.phase !== 'idle') return [agent.phase === 'acting' ? 'working' : 'thinking', true];
   return live.state === 'off' ? ['idle', false] : ['listening', true];
 }
-function push() { wake.set(wantsWake()); if (!panel.isDestroyed()) panel.webContents.send('state', state()); }
+function push() { if (quitting) return; wake.set(wantsWake()); if (!panel.isDestroyed()) panel.webContents.send('state', state()); }
 
 const questions = {
   state,
@@ -143,7 +143,7 @@ app.whenReady().then(async () => {
   computer = new Computer({ input: backend, overlay, panel: () => panel });
   agent = new Agent({ settings: () => ({ ...store.data, key: store.key, base: API }), computer, memory, shell: commands, trash: p => shell.trashItem(p) });
   wake = new Wake((f, a) => utilityProcess.fork(f, a, { serviceName: 'Freefall listener' }), WAKE);
-  buddy = new Buddy({ window: buddyWin, mood, on: () => store.data.buddy, wiggleOn: () => store.data.wiggle && computer.available, quiet: () => agent.phase === 'acting', canSee: () => computer.canDraw });
+  buddy = new Buddy({ window: buddyWin, mood, enabled: () => store.data.buddy, wiggleOn: () => store.data.wiggle && computer.available, quiet: () => agent.phase === 'acting', canSee: () => computer.canDraw });
   wake.on('change', push); wake.on('wake', audio => { if (live.state === 'off') talk({ audio, floor: wake.floor }); });
   buddy.on('wiggle', () => { if (live.state === 'off') talk(); else buddy.flash('hello', 1200); });
   buddy.on('pushed', () => live.end());
