@@ -4,11 +4,11 @@ const fs = require('fs'), path = require('path'), os = require('os');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const OUT = path.join(__dirname, '..', 'shots');
 
-module.exports = async ({ agent, live, computer, store, panel, overlayWin, showPanel, showSettings, settings, questions }) => {
+module.exports = async ({ agent, live, wake, buddy, buddyWin, push, orders, computer, store, panel, overlayWin, showPanel, showSettings, settings, questions }) => {
   let failed = 0;
   const ok = (name, good, detail) => { console.log(`${good ? 'PASS' : 'FAIL'}  ${name}${good ? '' : '  → ' + JSON.stringify(detail)}`); if (!good) failed++; };
   const until = async (f, ms = 15000) => { const end = Date.now() + ms; while (Date.now() < end) { const v = await f(); if (v) return v; await sleep(50); } return false; };
-  const shoot = async name => { for (const w of [panel, overlayWin]) w.setContentProtection(false); await sleep(500); const d = screen.getPrimaryDisplay(); const [s] = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: Math.round(d.bounds.width * d.scaleFactor), height: Math.round(d.bounds.height * d.scaleFactor) } }); fs.writeFileSync(path.join(OUT, name + '.png'), s.thumbnail.toPNG()); for (const w of [panel, overlayWin]) w.setContentProtection(true); };
+  const shoot = async name => { for (const w of [panel, overlayWin, buddyWin]) w.setContentProtection(false); await sleep(500); const d = screen.getPrimaryDisplay(); const [s] = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: Math.round(d.bounds.width * d.scaleFactor), height: Math.round(d.bounds.height * d.scaleFactor) } }); fs.writeFileSync(path.join(OUT, name + '.png'), s.thumbnail.toPNG()); for (const w of [panel, overlayWin, buddyWin]) w.setContentProtection(true); };
   const did = async (steps, answer) => {
     agent.reset(); await sleep(50); agent.send(JSON.stringify(steps));
     const asked = [];
@@ -96,6 +96,25 @@ module.exports = async ({ agent, live, computer, store, panel, overlayWin, showP
     await shoot('3-voice');
     await panel.webContents.executeJavaScript(`document.getElementById('hide').click()`); await sleep(300);
     ok('hiding ends the chat', live.state === 'off' && !panel.isVisible(), live.state);
+
+    const b0 = screen.getPrimaryDisplay().bounds, mid = b0.x + b0.width / 2, point = (x, y) => { const p = screen.dipToScreenPoint({ x: Math.round(x), y: Math.round(y) }); computer.input.move(p.x, p.y); };
+    const wiggle = async y => { for (let i = 0; i < 7; i++) for (let k = 0; k < 4; k++) { point(mid + (i % 2 ? 30 - k * 20 : -30 + k * 20), y); await sleep(25); } };
+    agent.reset(); await wiggle(300); await sleep(300); ok('wiggling elsewhere does nothing', live.state === 'off');
+    await wiggle(2); ok('wiggling at the top middle starts a chat', await until(() => live.state === 'on', 5000), [live.state, live.problem, screen.getCursorScreenPoint()]);
+    point(mid + 300, 400); await sleep(1500); ok('the little guy comes out', buddy.shown && buddyWin.isVisible());
+    await shoot('4-buddy');
+    for (let y = 300; y >= 0; y -= 12) { point(mid, y); await sleep(20); } point(mid, 0);
+    ok('pushing him up ends the chat', await until(() => live.state === 'off', 2000), live.state); ok('and he goes away', await until(() => !buddyWin.isVisible(), 4000));
+
+    if (process.env.FREEFALL_MIC) {
+      const before = (await server()).heard.filter(e => e.type === 'session.update').length;
+      ok('it does not listen until told to', !wake.proc); orders.done(true); panel.hide();
+      ok('the listener starts', await until(() => wake.ready, 15000), wake.problem);
+      ok('"Jarvis" starts a chat', await until(() => live.state === 'on', 25000), [wake.problem, live.problem]);
+      const h = (await server()).heard; let n = 0, i = h.findIndex(e => e.type === 'session.update' && ++n === before + 1);
+      ok('the request said with it is passed on', h.slice(i + 1, i + 8).every(e => e.type === 'input_audio_buffer.append'), h.slice(i, i + 8).map(e => e.type));
+      live.end(); await questions.set('wake', false); ok('turning it off stops the microphone', await until(() => !wake.proc && !questions.state().listen, 2000));
+    } else console.log('INFO  no recording given, so "Jarvis" was not tested');
   } catch (e) { ok('no crash', false, e.stack); try { await shoot('crash'); } catch {} }
   fs.rmSync(folder, { recursive: true, force: true });
   console.log(failed ? `${failed} failed` : 'All passed'); app.exit(failed ? 1 : 0);

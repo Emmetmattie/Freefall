@@ -9,3 +9,8 @@ voice.json
 node_modules/
 desktop/dist/
 desktop/shots/
+desktop/wake/*.onnx
+desktop/wake/tokens.txt
+desktop/wake/voice/
+desktop/wake/*.bz2
+desktop/test/*.wav

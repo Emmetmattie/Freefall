@@ -6,7 +6,7 @@ const { spawn } = require('child_process'), { start } = require('./mock'), http 
   // Lets the app's self-test read what the server received.
   const log = http.createServer((_, r) => r.end(JSON.stringify({ requests: m.requests.length, heard: m.heard.map(e => ({ ...e, audio: undefined, item: e.item && { type: e.item.type, role: e.item.role, kinds: e.item.content?.map(c => c.type) } })) })));
   await new Promise(d => log.listen(0, '127.0.0.1', d));
-  const p = spawn(require('electron'), ['.', '--selftest', ...(process.platform === 'linux' ? ['--no-sandbox'] : [])], { stdio: 'inherit', env: { ...process.env, FREEFALL_API: m.api, FREEFALL_WS: m.ws, FREEFALL_LOG: `http://127.0.0.1:${log.address().port}` } });
-  const t = setTimeout(() => { console.error('Timed out.'); p.kill(); process.exit(1); }, 180_000);
+  const p = spawn(require('electron'), ['.', '--selftest', ...(process.platform === 'linux' ? ['--no-sandbox'] : [])], { stdio: 'inherit', env: { ...process.env, FREEFALL_MIC: require('fs').existsSync(require('path').join(__dirname, 'jarvis.wav')) ? require('path').join(__dirname, 'jarvis.wav') : '', FREEFALL_API: m.api, FREEFALL_WS: m.ws, FREEFALL_LOG: `http://127.0.0.1:${log.address().port}` } });
+  const t = setTimeout(() => { console.error('Timed out.'); p.kill(); process.exit(1); }, 240_000);
   p.on('exit', c => { clearTimeout(t); process.exit(c ?? 1); });
 })();

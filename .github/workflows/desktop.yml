@@ -1,7 +1,7 @@
 name: Windows and Linux
 on:
   push:
-    branches: [main, desktop]
+    branches: [main, desktop, desktop-jarvis]
     paths: ['desktop/**', '.github/workflows/desktop.yml']
     tags: ['desktop-v*']
 permissions:
@@ -24,7 +24,12 @@ jobs:
         if: runner.os == 'Linux'
         run: sudo apt-get update -qq && sudo apt-get install -y -qq xvfb openbox picom xdotool libxtst6 libnss3 libgtk-3-0t64 libsecret-1-0 libgbm1 libasound2t64 fonts-noto-color-emoji
       - run: npm install --no-audit --no-fund
+      - name: Get the wake word model
+        run: node wake/fetch.js --voices && node test/voices.js wav
       - run: npm test
+      - name: Jarvis, many voices
+        if: runner.os == 'Linux'
+        run: node test/voices.js tune
       - name: Self-test, Windows
         if: runner.os == 'Windows'
         run: npm run selftest
@@ -33,7 +38,7 @@ jobs:
         run: |
           XDG_SESSION_TYPE=x11 xvfb-run -a -s "-screen 0 1280x800x24" bash -c 'openbox & sleep 1; npm run selftest' && mv shots shots-plain
           XDG_SESSION_TYPE=x11 xvfb-run -a -s "-screen 0 1280x800x24" bash -c 'openbox & picom --backend xrender & sleep 2; npm run selftest' && mv shots-plain shots/plain
-      - run: npm run dist
+      - run: rm -rf wake/voice && npm run dist
       - name: Install and open it, Windows
         if: runner.os == 'Windows'
         shell: pwsh
@@ -84,3 +89,15 @@ jobs:
           mkdir out && find files -type f -exec mv {} out/ \;
           cd out && sha256sum * | tee SHA256SUMS-desktop.txt
           gh release upload "${GITHUB_REF_NAME#desktop-}" *
+  pictures: # TEMPORARY
+    if: github.ref == 'refs/heads/desktop-jarvis' && always()
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions: { contents: write, actions: read }
+    env: { GH_TOKEN: '${{ github.token }}', GH_REPO: '${{ github.repository }}' }
+    steps:
+      - run: |
+          gh run download ${{ github.run_id }} --pattern 'shots-*' --dir pics
+          cd pics && git init -q -b test-pictures && git add -A
+          git -c user.name=ci -c user.email=ci@localhost commit -qm pictures
+          git push -qf "https://x-access-token:$GH_TOKEN@github.com/$GH_REPO.git" test-pictures

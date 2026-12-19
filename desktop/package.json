@@ -1,7 +1,7 @@
 {
   "name": "freefall",
   "productName": "Freefall",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "An AI that uses your computer for you. Bring your own API key.",
   "license": "MIT",
   "homepage": "https://github.com/Emmetmattie/Freefall",
@@ -13,12 +13,13 @@
     "selftest": "node test/run.js",
     "dist": "electron-builder --publish never"
   },
-  "dependencies": { "koffi": "3.5.1", "ws": "8.23.4" },
+  "dependencies": { "koffi": "3.5.1", "sherpa-onnx-node": "2.0.4", "ws": "8.23.4" },
   "devDependencies": { "electron": "45.8.2", "electron-builder": "26.18.0" },
   "build": {
     "appId": "io.github.emmetmattie.freefall",
     "files": ["src/**/*", "assets/icon.png", "package.json"],
-    "asarUnpack": ["node_modules/koffi/**"],
+    "asarUnpack": ["node_modules/koffi/**", "node_modules/sherpa-onnx-*/**"],
+    "extraResources": [{ "from": "wake", "to": "wake", "filter": ["*.onnx", "*.txt"] }],
     "win": { "target": [{ "target": "nsis", "arch": ["x64"] }], "icon": "assets/icon.png" },
     "nsis": { "oneClick": true, "perMachine": false, "artifactName": "Freefall-Windows-Setup.${ext}" },
     "linux": { "target": [{ "target": "deb", "arch": ["x64"] }, { "target": "AppImage", "arch": ["x64"] }], "category": "Utility", "icon": "assets/icon.png", "executableArgs": ["--ozone-platform=x11"] },

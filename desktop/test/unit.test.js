@@ -71,3 +71,23 @@ test('stopping mid-step, then asking again', async () => {
 });
 test('old screenshots are blanked', () => { const a = new Agent({}); for (let i = 0; i < 45; i++) a.history.push({ type: 'computer_call_output', call_id: '' + i, output: { image_url: 'x' } }); a.prune(); assert.equal(a.history.filter(i => i.output.image_url !== BLANK).length, 8); });
 test('a wrong key is explained', async () => { const x = await agentWith('full', { key: 'nope' }); await x.go([[]]); assert.match(x.a.error, /rejected the API key/); x.m.close(); });
+
+const { Wiggle, Push } = require('../src/wiggle'), { Live } = require('../src/live');
+test('a wiggle counts; a pass, a tremble or a slow drift does not', () => {
+  const go = (xs, gap = 20, zone = true) => { const w = new Wiggle(); return xs.filter((x, i) => w.feed(x, i * gap, zone)).length; };
+  const shake = (size, n) => Array.from({ length: n * 4 }, (_, i) => { const k = i % 4, s = size / 4; return Math.floor(i / 4) % 2 ? size - k * s : k * s; });
+  assert.equal(go(shake(60, 8)), 1); assert.equal(go(shake(8, 12)), 0); assert.equal(go(shake(60, 8), 200), 0); assert.equal(go(shake(60, 8), 20, false), 0); assert.equal(go([...Array(60).keys()].map(i => i * 10)), 0);
+});
+test('pushing up into the little guy', () => {
+  const go = pts => { const p = new Push(180, 108); return pts.map(([x, y]) => p.feed(x, y, true)); };
+  assert.equal(go([[0, 200], [0, 100], [0, 50], [0, 2]]).at(-1), 'in'); assert.equal(go([[0, 200], [0, 100], [0, 120]]).at(-1), null);
+  assert.ok(go([[200, 200], [200, 100], [200, 2]]).every(v => v === null)); assert.ok(go([[-300, 60], [0, 60], [0, 2]]).every(v => v === null));   // from the side
+});
+test('words said while connecting are kept, and a bare "Jarvis" gets a greeting', async () => {
+  const loud = Buffer.alloc(4800); for (let i = 0; i < 2400; i++) loud.writeInt16LE(i % 2 ? 4000 : -4000, i * 2); const quiet = Buffer.alloc(4800, 1);
+  for (const [early, sent, greeted] of [[Array(8).fill(loud), 9, false], [[loud, loud, ...Array(6).fill(quiet)], 0, true]]) {
+    const m = await start(), l = new Live(); l.start({ url: m.ws, key: KEY, model: 'gpt-realtime-2.1-mini', voice: 'cedar', notes: '', look: null, woken: { audio: [loud], floor: 20 } });
+    for (const p of early) l.hear(p); await new Promise(d => l.on('change', () => l.state === 'on' && d())); await new Promise(d => setTimeout(d, 150));
+    assert.equal(m.heard.filter(e => e.type === 'input_audio_buffer.append').length, sent); assert.equal(m.heard.some(e => e.item?.role === 'system' && /Greet/.test(e.item.content[0].text)), greeted); l.end(); m.close();
+  }
+});

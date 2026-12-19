@@ -1,6 +1,6 @@
 'use strict';
 const fs = require('fs'), path = require('path');
-const DEFAULTS = { level: 'balanced', model: 'gpt-6.1-terra', effort: 'low', webSearch: true, pauseEvery: 1, voiceModel: 'gpt-realtime-2.1-mini', voice: 'cedar', watchScreen: true, custom: '', onboarded: false };
+const DEFAULTS = { level: 'balanced', model: 'gpt-6.1-terra', effort: 'low', webSearch: true, pauseEvery: 1, voiceModel: 'gpt-realtime-2.1-mini', voice: 'cedar', watchScreen: true, custom: '', wake: false, wiggle: true, buddy: true, onboarded: false };
 function write(file, text) { fs.mkdirSync(path.dirname(file), { recursive: true }); const t = file + '.tmp'; fs.writeFileSync(t, text, { mode: 0o600 }); fs.renameSync(t, file); }
 const read = f => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
 

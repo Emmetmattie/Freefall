@@ -3,12 +3,18 @@
 <div id="welcome" hidden><h1>Meet Freefall</h1><p>An AI that uses your computer for you. Type or talk, and watch it work.</p>
 <dl><dt>What leaves your computer</dt><dd>Screenshots, your requests, and files it opens go to OpenAI while it works. During a voice chat, so does your microphone audio.</dd>
 <dt>What stays here</dt><dd>Your key and settings. Freefall has no server and collects nothing.</dd>
+<dt>“Jarvis”</dt><dd>Freefall can listen for its name. That listening happens on this computer; nothing is sent until you say it. You choose below.</dd>
 <dt>Keep an eye on it</dt><dd>AI makes mistakes, and a web page can try to trick it. Press Esc twice to stop it.</dd></dl></div>
 <p id="wayland" class="note" hidden>This Linux session uses Wayland, which doesn't let apps see or control the screen. Freefall can still talk, work with files, run commands and open apps. For full control, choose an X11 (“Xorg”) session on the login screen, if your system has one.</p>
 <h2>OpenAI key</h2><p>You pay OpenAI directly for what you use. <a href="#" id="getkey">Get a key</a></p>
 <form id="keyform" class="row"><input id="key" type="password" autocomplete="off" aria-label="OpenAI key"><button class="main">Save &amp; check</button><button type="button" id="removekey">Remove</button></form>
 <p id="keystatus" role="status"></p><p id="insecure" class="note" hidden>This computer has no password store Freefall can use, so your key is forgotten when you quit. Installing GNOME Keyring or KWallet fixes that.</p>
 <h2>How much can it do on its own?</h2><div id="levels" role="radiogroup"></div>
+<h2>Starting a chat</h2>
+<label>Listen for “Jarvis”<input type="checkbox" id="wake"></label><p id="wakeproblem" class="bad" hidden></p>
+<label id="wigglerow">Wiggle the mouse at the top middle of the screen<input type="checkbox" id="wiggle"></label>
+<label>Show the little guy<input type="checkbox" id="buddy"></label>
+<p>Say “Jarvis, open my email”, or just “Jarvis”. To end a chat, push the mouse up into the little guy.</p>
 <h2>Behaviour</h2>
 <label>Model<select id="model"></select></label>
 <label>Thinking<select id="effort"><option value="none">None (fastest)</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>

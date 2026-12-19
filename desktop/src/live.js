@@ -2,6 +2,7 @@
 const { EventEmitter } = require('events');
 const { randomUUID } = require('crypto');
 const WebSocket = require('ws');
+const { rms } = require('./wake');
 const MODELS = {
   'gpt-realtime-2.1-mini': { name: 'Realtime 2.1 mini (cheaper)', ai: 10, ao: 20, ac: 0.3, ti: 0.6, to: 2.4, tc: 0.06 },
   'gpt-realtime-2.1': { name: 'Realtime 2.1 (about 3x the price)', ai: 32, ao: 64, ac: 0.4, ti: 4, to: 24, tc: 0.4 },
@@ -17,7 +18,7 @@ function session({ model, voice, notes }) {
   const str = { type: 'string' }, pcm = { type: 'audio/pcm', rate: 24000 };
   return { type: 'session.update', session: {
     type: 'realtime', model, output_modalities: ['audio'],
-    instructions: `You are the voice of Freefall, an assistant that operates the user's computer while they watch. Talk in the user's language, and be very brief: usually under 10 words, never more than one short sentence unless the user asks for detail. Answer first. No recaps, no filler, no offers of more help.
+    instructions: `You are the voice of Freefall, an assistant that operates the user's computer while they watch. The user may call you Jarvis. Talk in the user's language, and be very brief: usually under 10 words, never more than one short sentence unless the user asks for detail. Answer first. No recaps, no filler, no offers of more help.
 
 - Anything that needs the computer goes to the use_computer tool: opening, clicking, typing, finding, reading, or showing the user where something is.
 - Say two or three words such as "On it" in the same reply as the tool call. Call it as soon as the first step is clear.
@@ -45,8 +46,10 @@ function session({ model, voice, notes }) {
 class Live extends EventEmitter {
   constructor() { super(); Object.assign(this, { state: 'off', heard: '', saying: '', problem: '', speaking: false }); }
   set(o) { Object.assign(this, o); this.emit('change'); }
-  start({ url, key, model, voice, notes, look }) {
+  /** `woken` carries what was heard as the name was said, and how loud the room is when quiet. */
+  start({ url, key, model, voice, notes, look, woken }) {
     this.end();
+    Object.assign(this, { early: [], woken, strangerUntil: woken ? Date.now() + 20_000 : 0 });
     Object.assign(this, { model, look, responding: false, wants: false, cutOff: null, lastLook: null, active: Date.now() });
     this.set({ state: 'connecting', heard: '', saying: '', problem: '', speaking: false });
     const ws = this.ws = new WebSocket(`${url}?model=${encodeURIComponent(model)}`, { headers: { Authorization: 'Bearer ' + key }, maxPayload: 16 << 20, handshakeTimeout: 15_000 });
@@ -64,11 +67,23 @@ class Live extends EventEmitter {
     this.emit('cut'); this.set({ state: 'off', speaking: false }); this.emit('ended');
   }
   out(j) { if (this.ws?.readyState === 1) this.ws.send(JSON.stringify(j)); }
-  hear(pcm) { if (this.state === 'on') this.out({ type: 'input_audio_buffer.append', audio: Buffer.from(pcm).toString('base64') }); }
+  /** What was said while connecting is kept, so the first words aren't lost. */
+  hear(pcm) {
+    if (this.state === 'connecting') { this.early.push(pcm); if (this.early.length > 100) this.early.shift(); }
+    else if (this.state === 'on') this.append(pcm);
+  }
+  ready() {
+    const early = this.early, w = this.woken; this.early = []; this.woken = null;
+    // The name's own ending spills into the first chunks; anything loud after that is a request.
+    const spoke = !w || early.slice(2).filter(p => rms(p) > Math.max(250, w.floor * 4)).length >= 4;
+    if (spoke) for (const p of [...(w?.audio || []), ...early]) this.append(p);
+    else this.tell('The user just called you by name and is waiting. Greet them in two or three words.');
+  }
+  append(pcm) { this.out({ type: 'input_audio_buffer.append', audio: Buffer.from(pcm).toString('base64') }); }
   item(role, content, id) { this.out({ type: 'conversation.item.create', item: { ...(id ? { id } : {}), type: 'message', role, content } }); }
   tell(news) { if (this.state !== 'on') return; this.active = Date.now(); this.item('system', [{ type: 'input_text', text: news }]); this.wants = true; this.flush(); }
   hush() { if (this.responding) this.out({ type: 'response.cancel' }); this.emit('cut'); }
-  idle(seconds, busy) { if (busy) this.active = Date.now(); if (this.state === 'on' && Date.now() - this.active > seconds * 1000) this.end(); }
+  idle(seconds, busy) { if (busy) this.active = Date.now(); if (this.state === 'on' && (Date.now() - this.active > seconds * 1000 || (this.strangerUntil && Date.now() > this.strangerUntil))) this.end(); }
   flush() { if (!this.wants || this.responding || this.speaking) return; this.wants = false; this.responding = true; this.out({ type: 'response.create' }); }
   /** The player stopped partway through a reply: tell the model how much was heard. */
   wasCut(item, ms) { this.cutOff = item; this.out({ type: 'conversation.item.truncate', item_id: item, content_index: 0, audio_end_ms: Math.max(0, Math.round(ms)) }); }
@@ -84,8 +99,8 @@ class Live extends EventEmitter {
   }
   handle(e) {
     switch (e.type) {
-      case 'session.updated': if (this.state !== 'on') this.set({ state: 'on' }); break;
-      case 'input_audio_buffer.speech_started': this.active = Date.now(); this.set({ speaking: true }); this.emit('cut'); break;
+      case 'session.updated': if (this.state !== 'on') { this.set({ state: 'on' }); this.ready(); } break;
+      case 'input_audio_buffer.speech_started': this.strangerUntil = 0; this.active = Date.now(); this.set({ speaking: true }); this.emit('cut'); break;
       case 'input_audio_buffer.speech_stopped': this.set({ speaking: false }); break;
       case 'input_audio_buffer.committed': if (this.responding) this.out({ type: 'response.cancel' }); this.turn(); break;
       case 'conversation.item.input_audio_transcription.completed': {
