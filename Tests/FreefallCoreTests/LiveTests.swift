@@ -103,7 +103,8 @@ final class FakeSocket: LiveSocket {
     }
     func testNoAudioBeforeReady() {
         live.hear(Data([1, 2])); XCTAssertEqual(socket.count("input_audio_buffer.append"), 0)
-        ready(); live.hear(Data([1, 2])); XCTAssertEqual(socket.count("input_audio_buffer.append"), 1)
+        ready(); XCTAssertEqual(socket.count("input_audio_buffer.append"), 1)   // what was said while connecting isn't lost
+        live.hear(Data([1, 2])); XCTAssertEqual(socket.count("input_audio_buffer.append"), 2)
     }
     func testToolCallRunsTaskAndIsAnswered() {
         ready()

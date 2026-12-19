@@ -320,7 +320,7 @@ struct VoiceSection: View {
             if let p = app.voiceProfile, p.quick == nil {
                 Text("Press Teach It Again: it now also learns how you say “Jarvis” by itself, so a quick “Jarvis” works.").font(.callout).foregroundStyle(.orange)
             }
-            Text("Takes about 30 seconds: you read three short lines, then say “Jarvis” four times. Your voiceprint stays on this Mac. With this on, “Jarvis” only wakes for you, and in a conversation it ignores anyone else.")
+            Text("Takes about 30 seconds: you read three short lines, then say “Jarvis” four times. Your voiceprint stays on this Mac. With this on, “Jarvis” only wakes for you, and in a conversation it ignores other people. It can be fooled by a similar voice, so don't rely on it to keep someone out.")
                 .font(.caption).foregroundStyle(.secondary)
         }
     }

@@ -61,6 +61,7 @@ public struct VoiceModel: Identifiable {
     public var look: (() async -> String?)?
     private var lastLook: String?
     private var audio = Data()            // this session's mic audio, for checking who spoke
+    private var early = Data()            // what the mic heard while connecting
     private var audioDropped = 0          // bytes trimmed off the front
     private var turnStart: Int?
     private var turnEnd: Int?
@@ -85,7 +86,7 @@ public struct VoiceModel: Identifiable {
         state = .connecting
         problem = nil; heard = ""; saying = ""
         responding = false; wantsResponse = false; userSpeaking = false; cutOff = nil
-        audio = Data(); audioDropped = 0; turnStart = nil; turnEnd = nil; ownerItems = []
+        audio = Data(); early = Data(); audioDropped = 0; turnStart = nil; turnEnd = nil; ownerItems = []
         lastActivity = Date()
         send(Self.session(model: self.model.id, voice: voice, custom: custom, checkVoice: speakerCheck != nil || look != nil))
         lastLook = nil
@@ -114,8 +115,13 @@ public struct VoiceModel: Identifiable {
         onEnded()
     }
 
-    /// Microphone audio. Dropped until the session is configured.
+    /// Microphone audio. Held until the session is configured.
     public func hear(_ pcm: Data) {
+        if state == .connecting {   // kept, so the first words aren't lost
+            early.append(pcm)
+            if early.count > 24_000 * 2 * 10 { early.removeFirst(early.count - 24_000 * 2 * 8) }
+            return
+        }
         guard state == .on else { return }
         send(["type": "input_audio_buffer.append", "audio": pcm.base64EncodedString()])
         if speakerCheck != nil {
@@ -183,6 +189,8 @@ public struct VoiceModel: Identifiable {
         switch e["type"] as? String {
         case "session.updated":
             state = .on
+            let held = early; early = Data()
+            if !held.isEmpty { hear(held) }
             guard let first = firstWords else { break }
             firstWords = nil
             if first.isEmpty { tell("The user just called you by name and is waiting. Greet them in two or three words.") }

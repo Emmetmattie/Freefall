@@ -46,6 +46,7 @@ enum WakeLog {
     private var retry: Task<Void, Never>?
     private var transcript = ""
     private var named = false
+    private var namedAt = Date()
     private var wanted = false
 
     func start(useMic: Bool = true, keepProblem: Bool = false) async {
@@ -124,7 +125,7 @@ enum WakeLog {
             onTranscript(text)
             #endif
             if WakePhrase.match(text) != nil {
-                if !named { named = true; WakeLog.write("heard the name"); onHeardName() }
+                if !named { named = true; namedAt = Date(); WakeLog.write("heard the name"); onHeardName() }
                 pause?.cancel()
                 pause = Task { [weak self] in
                     try? await Task.sleep(for: .milliseconds(800))
@@ -164,7 +165,8 @@ enum WakeLog {
     private func wake(_ g: Int) {
         guard g == generation, listening else { return }
         let rest = WakePhrase.match(transcript) ?? ""
-        let audio = mic.recent(seconds: 5)
+        // From just before the name: earlier room noise would blur the voiceprint.
+        let audio = mic.recent(seconds: min(8, Date().timeIntervalSince(namedAt) + 2))
         stop()
         if let check = voiceCheck {
             let r = check(audio)

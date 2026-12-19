@@ -110,11 +110,14 @@ public enum VoiceError: LocalizedError {
 /// The owner's voice, from a few enrollment clips.
 public struct VoiceProfile: Codable, Equatable {
     public var prints: [[Float]]
+    /// Kept so older files load; `bar` is what counts.
     public var threshold: Float
     /// Clips of just "Jarvis". One word sounds too unlike whole sentences to compare with them.
     public var quick: [[Float]]?
 
-    public static let quickBar: Float = 0.65
+    /// Measured with nine voices in an echoey, noisy room (testBars): at 0.40 the owner is turned away
+    /// 0–4% of the time and someone else gets in about 5%. At 0.65 the owner was turned away half the time.
+    public static let bar: Float = 0.40
     public static let file = VoiceID.folder.appendingPathComponent("voice.json")
 
     /// The average of the clips, unit length.
@@ -126,24 +129,15 @@ public struct VoiceProfile: Codable, Equatable {
         return l > 0 ? m.map { $0 / l } : m
     }
 
-    /// The bar sits a little below how alike the user's own clips are (each against the others),
-    /// kept between 0.45 and 0.65. Different people score about 0.2; the same person 0.7–0.9.
     public init(prints: [[Float]], quick: [[Float]]? = nil) {
-        self.prints = prints; self.quick = quick
-        let own = prints.indices.map { i -> Float in
-            let rest = prints.enumerated().filter { $0.offset != i }.map(\.element)
-            return rest.isEmpty ? 0.75 : VoiceID.cosine(prints[i], Self.centroid(rest))
-        }
-        threshold = min(0.65, max(0.45, (own.min() ?? 0.75) - 0.12))
+        self.prints = prints; self.quick = quick; threshold = Self.bar
     }
 
     /// How alike `print` is to the owner, and whether that's enough.
     public func check(_ print: [Float]) -> (score: Float, owner: Bool) {
-        let s = VoiceID.cosine(Self.centroid(prints), print)
-        guard let quick, !quick.isEmpty else { return (s, s >= threshold) }
-        // In tests with nine voices, strangers reached 0.54 at most here; the same voice was always above 0.8.
-        let q = VoiceID.cosine(Self.centroid(quick), print)
-        return (max(s, q), s >= threshold || q >= Self.quickBar)
+        var s = VoiceID.cosine(Self.centroid(prints), print)
+        if let quick, !quick.isEmpty { s = max(s, VoiceID.cosine(Self.centroid(quick), print)) }
+        return (s, s >= Self.bar)
     }
 
     public static func load(from url: URL = file) -> VoiceProfile? {
@@ -154,4 +148,19 @@ public struct VoiceProfile: Codable, Equatable {
         try JSONEncoder().encode(self).write(to: url, options: .atomic)
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
     }
+}
+
+/// Decides who gets answered during a conversation. Short replies are hard to tell apart, so once the
+/// owner has been recognised, anything that isn't clearly someone else passes for a minute.
+public struct OwnerGate {
+    public static let trust: TimeInterval = 60, clearlyOther: Float = 0.25
+    private var known: Date?
+    public init() {}
+    /// `score` is nil when there was too little speech to judge.
+    public mutating func admit(_ score: Float?, at now: Date = Date()) -> Bool {
+        if let score, score >= VoiceProfile.bar { known = now; return true }   // only a clear match renews the trust
+        guard let known, now.timeIntervalSince(known) < Self.trust else { return false }
+        return score.map { $0 >= Self.clearlyOther } ?? true
+    }
+    public mutating func reset() { known = nil }
 }

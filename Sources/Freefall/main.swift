@@ -157,12 +157,9 @@ enum Hotkey {
         wake.onStranger = { [weak self] in
             guard let self else { return }
             buddy.flash(.confused, for: 1.5)
-            if let p = voiceProfile, p.quick == nil {
-                computer.chooseDisplay()
-                computer.showText("I didn't recognise that voice. If it was you, open Settings › Your Voice and press Teach It Again, so I learn how you say “Jarvis”.", color: nil, background: nil)
-            }
+            doubted()
         }
-        live.onStranger = { [weak self] in self?.buddy.flash(.confused, for: 1.2) }
+        live.onStranger = { [weak self] in self?.buddy.flash(.confused, for: 1.2); self?.doubted() }
         wake.onHeardName = { [weak self] in Chime.wake(); self?.glow.play(); self?.buddy.flash(.hello, for: 1.6) }
         wake.onWake = { [weak self] rest in
             guard let self else { return }
@@ -505,6 +502,17 @@ enum Hotkey {
         return (r.owner, r.score)
     }
 
+    private var ownerGate = OwnerGate()
+    private var doubts: [Date] = []
+    /// Being ignored without a word is baffling, so say why the second time.
+    private func doubted() {
+        doubts = doubts.filter { Date().timeIntervalSince($0) < 60 } + [Date()]
+        guard doubts.count >= 2 else { return }
+        doubts = []
+        computer.chooseDisplay()
+        computer.showText("I heard you, but wasn't sure it was you. If it was, try a longer sentence, or turn off “Only answer my voice” in Settings › Your Voice.", color: nil, background: nil)
+    }
+
     func applyVoiceLock() {
         guard store.voiceLock else { wake.voiceCheck = nil; live.speakerCheck = nil; return }
         guard let profile = voiceProfile, let id = voiceID() else {
@@ -513,9 +521,19 @@ enum Hotkey {
             WakeLog.write("voice lock is on but the voiceprint or model is missing: refusing everyone")
             return
         }
-        wake.voiceCheck = { audio in Self.judge(id, profile, audio) }
-        live.speakerCheck = { pcm in
-            await Task.detached { Self.judge(id, profile, VoiceID.floats(pcm16: pcm, rate: 24_000)).owner }.value
+        wake.voiceCheck = { [weak self] audio in
+            let r = Self.judge(id, profile, audio)
+            self?.ownerGate.reset()
+            if r.owner { _ = self?.ownerGate.admit(r.score); self?.doubts = [] }
+            return r
+        }
+        live.speakerCheck = { [weak self] pcm in
+            let score = await Task.detached { Self.judge(id, profile, VoiceID.floats(pcm16: pcm, rate: 24_000)).score }.value
+            guard let self else { return false }
+            let ok = ownerGate.admit(score)
+            WakeLog.write("said in conversation: \(ok ? "answered" : "ignored, not you") (score \(score.map { String(format: "%.2f", $0) } ?? "none"))")
+            if ok { doubts = [] }
+            return ok
         }
     }
 
@@ -581,7 +599,7 @@ enum Hotkey {
             let audio = wake.recentAudio(seconds: 4)
             voiceStep = .working
             let r = await Task.detached { Self.judge(id, profile, audio) }.value
-            let score = r.score.map { String(format: "%.2f, needs %.2f", $0, profile.threshold) } ?? "not enough speech"
+            let score = r.score.map { String(format: "%.2f, needs %.2f", $0, VoiceProfile.bar) } ?? "not enough speech"
             voiceStep = r.score == nil ? .failed("Didn't hear enough speech.") : .done(r.owner ? "That's you (\(score))." : "That's not you (\(score)).")
         }
     }
