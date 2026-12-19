@@ -84,15 +84,3 @@ jobs:
           mkdir out && find files -type f -exec mv {} out/ \;
           cd out && sha256sum * | tee SHA256SUMS-desktop.txt
           gh release upload "${GITHUB_REF_NAME#desktop-}" *
-  pictures: # TEMPORARY
-    if: github.ref == 'refs/heads/desktop'
-    needs: build
-    runs-on: ubuntu-24.04
-    permissions: { contents: write, actions: read }
-    env: { GH_TOKEN: '${{ github.token }}', GH_REPO: '${{ github.repository }}' }
-    steps:
-      - run: |
-          gh run download ${{ github.run_id }} --pattern 'shots-*' --dir pics
-          cd pics && git init -q -b test-pictures && git add -A
-          git -c user.name=ci -c user.email=ci@localhost commit -qm pictures
-          git push -qf "https://x-access-token:$GH_TOKEN@github.com/$GH_REPO.git" test-pictures

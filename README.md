@@ -1,10 +1,28 @@
 # Freefall
 
-An AI that uses your Mac for you. It lives in the notch: say "Jarvis", ask for something, and it clicks, types, runs commands and works with your files. You bring your own API key.
+An AI that uses your computer for you. On a Mac it lives in the notch: say "Jarvis", ask for something, and it clicks, types, runs commands and works with your files. You bring your own API key.
 
-**It can make mistakes, and it has real control of your Mac.** Start on the Balanced security level. Press Esc twice to stop it.
+**It can make mistakes, and it has real control of your computer.** Start on the Balanced security level. Press Esc twice to stop it.
 
-## Build
+## Download
+
+- **Mac** (macOS 14 or later): [Freefall.zip](https://github.com/Emmetmattie/Freefall/releases/latest/download/Freefall.zip)
+- **Windows** (10 or 11, 64-bit, beta): [Freefall-Windows-Setup.exe](https://github.com/Emmetmattie/Freefall/releases/latest/download/Freefall-Windows-Setup.exe)
+- **Linux** (64-bit, beta): [Freefall-Linux.deb](https://github.com/Emmetmattie/Freefall/releases/latest/download/Freefall-Linux.deb) for Ubuntu, Debian and Mint, or [Freefall-Linux.AppImage](https://github.com/Emmetmattie/Freefall/releases/latest/download/Freefall-Linux.AppImage) for others
+
+None of these are signed with a paid certificate, so your system warns you the first time. On Windows, choose More info, then Run anyway.
+
+## Windows and Linux
+
+A separate, smaller app in [`desktop/`](desktop), for OpenAI keys only. It has typing and voice chat, screen control, drawing, files, commands, web search, memory and the four security levels. Open it with Ctrl+Alt+Space, talk with Ctrl+Alt+J.
+
+It doesn't have the "Jarvis" wake word, voice lock, notch face, texting, MCP servers, other AI providers, printing, Fusion or self-editing.
+
+On Linux, seeing and controlling the screen needs an X11 session: Wayland doesn't allow it, though everything else works there. Drawing also needs a desktop with transparency.
+
+To build it, with Node 22 or later: `cd desktop && npm install && npm run dist`.
+
+## Build for Mac
 
 Needs macOS 14 or later and Xcode's command line tools. No other dependencies.
 
@@ -16,7 +34,7 @@ swift test
 
 Open the app and follow the welcome page: API key, permissions, security level, and (optional) teaching it your voice.
 
-## What it does
+## What it does on a Mac
 
 - Sees the screen, clicks and types (best with OpenAI's computer-use models; Gemini, Groq, OpenRouter and Ollama also work, less precisely)
 - Live voice chat, through OpenAI
