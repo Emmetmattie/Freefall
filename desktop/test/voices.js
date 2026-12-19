@@ -45,14 +45,5 @@ function run(o) {
   return { all: r.filter(q => q.ok).length / r.length, wrong: f.filter(b => !b.like).length / bad.filter(b => !b.like).length, text: `caught ${pc(r)} (alone ${pc(r.filter(q => q.t === YES[0]))}, with a request ${pc(r.filter(q => q.t === YES[1]))}, hey ${pc(r.filter(q => q.t === YES[2]))}; quiet ${pc(r.filter(q => q.snr === 25))}, noisy ${pc(r.filter(q => q.snr === 8))}), wrong: ordinary ${f.filter(b => !b.like).length}/${bad.filter(b => !b.like).length}, lookalikes ${f.filter(b => b.like).length}/${bad.filter(b => b.like).length} ${[...new Set(f.map(b => b.t.slice(0, 16)))].join(' | ')}` };
 }
 if (tuning) {
-  const have = new Set(fs.readFileSync(path.join(DIR, 'tokens.txt'), 'utf8').split('\n').map(l => l.split(' ')[0]));
-  const A = ['▁ J AR VI S', '▁JA R VI S'], B = ['▁ J AR V IS', '▁JA R V IS', '▁JA VI S'];
-  const D = ['▁JA V A', '▁ J A V A', '▁JA V A ▁IS', '▁TRA VI S', '▁T RA VI S', '▁ J AR S', '▁ J AR S ▁OF', '▁JA R S', '▁JO B', '▁SE R V IC E', '▁HA R VE ST', '▁HA R VE S T', '▁ G IVE ▁US', '▁JUST ▁GIVE'];
-  for (const [name, yes, no] of [['B', [...A, ...B], []], ['A+D', A, D], ['B+D', [...A, ...B], D]]) {
-    const ok = l => l.split(' ').every(t => have.has(t)), f = path.join(DIR, `try-${name}.txt`);
-    for (const dt of no.length ? [0.1, 0.25] : [0]) {
-      fs.writeFileSync(f, [...yes.filter(ok).map(l => l + ' @JARVIS'), ...no.filter(ok).map(l => `${l} #${dt} @OTHER`)].join('\n') + '\n');
-      for (const [score, threshold, paths] of [[2, 0.1, 12], [2.5, 0.05, 12], [2, 0.1, 24]]) { const t = Date.now(); console.log(`RESULT ${name} decoys ${dt} score ${score} threshold ${threshold} paths ${paths}:`, run({ score, threshold, paths, keywords: f }).text, Math.round((Date.now() - t) / 1000) + ' s'); }
-    }
-  }
+  for (const [score, threshold, paths] of [[1.5, 0.1, 12], [2, 0.1, 12], [2.5, 0.05, 12], [2, 0.1, 4]]) console.log(`RESULT score ${score} threshold ${threshold} paths ${paths}:`, run({ score, threshold, paths }).text);
 } else { const r = run({}); console.log('RESULT', r.text); if (r.all < 0.85 || r.wrong > 0.01) { console.log('FAIL  not good enough'); process.exit(1); } }

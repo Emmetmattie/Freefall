@@ -14,13 +14,15 @@ None of these are signed with a paid certificate, so your system warns you the f
 
 ## Windows and Linux
 
-A separate, smaller app in [`desktop/`](desktop), for OpenAI keys only. It has typing and voice chat, screen control, drawing, files, commands, web search, memory and the four security levels. Open it with Ctrl+Alt+Space, talk with Ctrl+Alt+J.
+A separate, smaller app in [`desktop/`](desktop), for OpenAI keys only. It has typing and voice chat, screen control, drawing, files, commands, web search, memory and the four security levels. Open it with Ctrl+Alt+Space.
 
-It doesn't have the "Jarvis" wake word, voice lock, notch face, texting, MCP servers, other AI providers, printing, Fusion or self-editing.
+To talk, say "Jarvis", wiggle the pointer at the top middle of the screen, or press Ctrl+Alt+J. A little face drops down while you chat; push the pointer up into it to stop. "Jarvis" is optional and is recognized on your computer. It answers anyone who says it, and words that sound close, like "Java is", can set it off.
 
-On Linux, seeing and controlling the screen needs an X11 session: Wayland doesn't allow it, though everything else works there. Drawing also needs a desktop with transparency.
+It doesn't have the voice lock, texting, MCP servers, other AI providers, printing, Fusion or self-editing.
 
-To build it, with Node 22 or later: `cd desktop && npm install && npm run dist`.
+On Linux, seeing and controlling the screen, and the wiggle, need an X11 session: Wayland doesn't allow it, though everything else works there. Drawing also needs a desktop with transparency.
+
+To build it, with Node 22 or later: `cd desktop && npm install && node wake/fetch.js && npm run dist`.
 
 ## Build for Mac
 
@@ -71,6 +73,8 @@ Freefall has no server and no analytics. Screenshots, requests and the files it 
 ## Credits
 
 Voice recognition uses a [Core ML build](https://huggingface.co/FluidInference/speaker-diarization-coreml) of WeSpeaker, downloaded from Hugging Face on request and checked against a pinned checksum. It isn't part of this repository and has its own licence.
+
+On Windows and Linux, "Jarvis" is recognized with [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) and its GigaSpeech keyword model, both under the Apache License 2.0. They come with the app.
 
 Not affiliated with OpenAI, Autodesk, Bambu Lab or Marvel.
 

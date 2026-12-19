@@ -44,11 +44,12 @@ jobs:
           Start-Process dist\Freefall-Windows-Setup.exe -ArgumentList '/S' -Wait
           $exe = "$env:LOCALAPPDATA\Programs\Freefall\Freefall.exe"
           if (!(Test-Path $exe)) { Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Depth 1; throw 'Not installed' }
-          $p = Start-Process $exe -PassThru -RedirectStandardOutput out.log -RedirectStandardError err.log
+          $p = Start-Process $exe -ArgumentList '--check-wake' -PassThru -RedirectStandardOutput out.log -RedirectStandardError err.log
           Start-Sleep 12; Get-Content out.log, err.log
           if ($p.HasExited) { throw 'It closed' }
           if (!(Get-Process Freefall | Where-Object MainWindowTitle -like 'Freefall*')) { throw 'No window' }
           if (!(Select-String -Quiet 'Screen control: on' out.log)) { throw 'No screen control' }
+          if (!(Select-String -Quiet 'Wake word: ready' out.log)) { throw 'No wake word' }
           Stop-Process -Name Freefall -Force
       - name: Install and open it, Linux
         if: runner.os == 'Linux'
@@ -59,11 +60,12 @@ jobs:
           "$@" > /tmp/out.log 2>&1 & sleep 12
           cat /tmp/out.log; xdotool search --onlyvisible --name '^Freefall' || exit 1
           grep -q 'Screen control: on' /tmp/out.log || exit 1
+          grep -q 'Wake word: ready' /tmp/out.log || exit 1
           S
-          XDG_SESSION_TYPE=x11 xvfb-run -a -s "-screen 0 1280x800x24" bash /tmp/open.sh /opt/Freefall/freefall --ozone-platform=x11
+          XDG_SESSION_TYPE=x11 xvfb-run -a -s "-screen 0 1280x800x24" bash /tmp/open.sh /opt/Freefall/freefall --ozone-platform=x11 --check-wake
           pkill -x freefall || true; sleep 2
           chmod +x dist/Freefall-Linux.AppImage
-          APPIMAGE_EXTRACT_AND_RUN=1 XDG_SESSION_TYPE=x11 xvfb-run -a -s "-screen 0 1280x800x24" bash /tmp/open.sh ./dist/Freefall-Linux.AppImage --no-sandbox
+          APPIMAGE_EXTRACT_AND_RUN=1 XDG_SESSION_TYPE=x11 xvfb-run -a -s "-screen 0 1280x800x24" bash /tmp/open.sh ./dist/Freefall-Linux.AppImage --no-sandbox --check-wake
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with: { name: 'shots-${{ matrix.os }}', path: desktop/shots, if-no-files-found: ignore }
@@ -86,7 +88,7 @@ jobs:
       - run: npm install --no-audit --no-fund --ignore-scripts
       - run: node wake/fetch.js --voices
       - name: Jarvis, many voices
-        run: node test/voices.js tune 2> err.log || { tail -20 err.log; exit 1; }
+        run: node test/voices.js 2> err.log || { tail -20 err.log; exit 1; }
   # A desktop-v* tag adds the tested files to the release of the same version.
   publish:
     if: startsWith(github.ref, 'refs/tags/desktop-v')

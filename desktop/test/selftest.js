@@ -93,6 +93,7 @@ module.exports = async ({ agent, live, wake, buddy, buddyWin, push, orders, comp
     ok('voice hands work over and gets news back', await heard(e => e.item?.role === 'system'), agent.said);
     const cut = await heard(e => e.type === 'conversation.item.truncate');
     ok('talking over it stops the reply', cut && cut.audio_end_ms > 100 && cut.audio_end_ms < 1900, cut);
+    panel.hide(); showPanel(false); await sleep(300); { const p = panel.getBounds(), b = buddyWin.getBounds(); ok('its window opens below the little guy', buddyWin.isVisible() && p.y >= b.y + 108, { p, b }); }
     await shoot('3-voice');
     await panel.webContents.executeJavaScript(`document.getElementById('hide').click()`); await sleep(300);
     ok('hiding ends the chat', live.state === 'off' && !panel.isVisible(), live.state);

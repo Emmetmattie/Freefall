@@ -170,6 +170,8 @@ app.whenReady().then(async () => {
   const missed = [[OPEN, toggle], [TALK, () => talk()]].filter(([k, f]) => !globalShortcut.register(k, f));
   if (missed.length) console.error('Shortcuts already in use: ' + missed.map(m => m[0]).join(', '));
   console.log('Freefall is ready. Screen control: ' + (computer.available ? 'on' : 'off'));
+  // The build checks use this: does the listener load in the installed app?
+  if (process.argv.includes('--check-wake')) { const w = new Wake(wake.fork, WAKE); w.on('change', () => console.log('Wake word: ' + (w.ready ? 'ready' : 'failed'))); w.set(true); }
   push();
   if (store.data.onboarded && store.key) showPanel(true); else showSettings();
 });
