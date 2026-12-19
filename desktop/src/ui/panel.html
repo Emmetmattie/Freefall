@@ -1,0 +1,9 @@
+<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'"><title>Freefall</title><link rel="stylesheet" href="style.css">
+<body class="panel"><main id="box">
+<header><div id="face" aria-hidden="true"><i></i><i></i><b></b></div><span id="status" role="status">Ready</span><span class="gap"></span><small id="cost" title="Estimated API cost of this session"></small>
+<button id="fresh" title="New session" aria-label="New session">＋</button><button id="gear" title="Settings" aria-label="Settings">⚙</button><button id="hide" title="Stop and hide" aria-label="Stop and hide">✕</button></header>
+<button id="needkey" class="main" hidden>Add an API key to begin</button>
+<section id="approval" hidden><p id="question"></p><div class="row"><button id="no">Don't allow</button><button id="yes" class="main">Allow</button></div></section>
+<p id="error" class="bad" hidden></p><p id="text" hidden></p>
+<form id="form"><button type="button" id="talk" title="Talk (Ctrl+Alt+J)" aria-label="Start or stop talking">🎙</button><input id="draft" placeholder="What should I do?" aria-label="Request" autocomplete="off"><button type="button" id="stop" class="stop" hidden>Stop</button></form>
+</main><script src="panel.js"></script>

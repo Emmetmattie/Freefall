@@ -1,0 +1,151 @@
+'use strict';
+const { app, BrowserWindow, Tray, Menu, globalShortcut, ipcMain, screen, dialog, safeStorage, shell, session, nativeImage, powerSaveBlocker } = require('electron');
+const path = require('path'), { pathToFileURL } = require('url');
+const { Agent } = require('./agent'), { Live, MODELS: VOICE_MODELS, VOICES } = require('./live'), { Computer } = require('./computer'), { Store, Memory } = require('./store');
+const { LEVELS, FULL_WARNING } = require('./security'), { MODELS, check } = require('./openai');
+const input = require('./input'), commands = require('./shell');
+
+const testing = !app.isPackaged && process.argv.includes('--selftest');
+if (testing) app.commandLine.appendSwitch('use-fake-device-for-media-stream');
+if (testing) app.setPath('userData', path.join(app.getPath('temp'), 'freefall-selftest-' + process.pid));
+const API = testing ? process.env.FREEFALL_API : 'https://api.openai.com/v1';
+const WS = testing ? process.env.FREEFALL_WS : 'wss://api.openai.com/v1/realtime';
+const OPEN = 'Control+Alt+Space', TALK = 'Control+Alt+J';
+const UI = path.join(__dirname, 'ui'), ICON = path.join(__dirname, '..', 'assets', 'icon.png');
+let store, memory, panel, overlayWin, settingsWin, tray, computer, agent, quitting = false, awake = null;
+const live = new Live();
+
+if (!testing && !app.requestSingleInstanceLock()) app.quit();
+app.on('second-instance', () => showPanel(true));
+app.on('window-all-closed', () => {});
+app.on('before-quit', () => { quitting = true; live.end(); });
+
+function windowFor(page, o) {
+  const w = new BrowserWindow({ show: false, icon: ICON, ...o, webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false, autoplayPolicy: 'no-user-gesture-required' } });
+  w.setMenu(null); w.loadFile(path.join(UI, page));
+  w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  w.webContents.on('will-navigate', e => e.preventDefault());
+  return w;
+}
+const ours = f => { try { return new URL(f.url).href.startsWith(pathToFileURL(UI).href); } catch { return false; } };
+
+const overlay = {
+  place(b) { overlayWin.setBounds(b); overlayWin.showInactive(); overlayWin.setAlwaysOnTop(true, 'screen-saver'); },
+  draw(shapes, b) { this.place(b); overlayWin.webContents.send('draw', shapes); },
+  text(card, b) { if (!card.text) return; this.place(b); overlayWin.webContents.send('card', card); },
+  clear() { overlayWin.webContents.send('clear'); overlayWin.hide(); },
+};
+
+function showPanel(focus) {
+  if (!panel.isVisible()) {
+    const a = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea, [w] = panel.getSize();
+    panel.setPosition(Math.round(a.x + (a.width - w) / 2), a.y + 8);
+  }
+  if (focus) { panel.show(); panel.focus(); panel.webContents.send('focus'); } else panel.showInactive();
+}
+function stopAll() { agent.stop(); live.end(); overlay.clear(); }
+/** The shortcut opens it, and stops it when it's doing something. */
+function toggle() { if (agent.busy || live.state !== 'off') return stopAll(); if (panel.isVisible()) panel.hide(); else showPanel(true); }
+function talk() {
+  if (live.state !== 'off') return live.end();
+  if (!store.key) { showSettings(); return; }
+  showPanel(false);
+  if (!agent.busy) computer.chooseDisplay();
+  const d = store.data;
+  live.start({ url: WS, key: store.key, model: VOICE_MODELS[d.voiceModel] ? d.voiceModel : 'gpt-realtime-2.1-mini', voice: VOICES.includes(d.voice) ? d.voice : 'cedar', notes: [d.custom, memory.prompt()].filter(Boolean).join('\n\n'),
+    look: d.watchScreen && d.level !== 'locked' && computer.available ? () => computer.glance() : null });
+}
+function send(text) { if (!agent.busy) computer.chooseDisplay(); agent.send(text); }
+
+function showSettings() {
+  if (settingsWin) { settingsWin.show(); settingsWin.focus(); return; }
+  settingsWin = windowFor('settings.html', { width: 620, height: 720, title: 'Freefall' });
+  settingsWin.once('ready-to-show', () => settingsWin.show());
+  settingsWin.on('closed', () => settingsWin = null);
+}
+/** Full Access takes a yes to what it gives up, asked outside the page. */
+async function setLevel(l) {
+  if (!LEVELS[l] || l === store.data.level) return;
+  if (l === 'full') {
+    const o = { type: 'warning', message: 'Turn on Full Access?', detail: FULL_WARNING, buttons: ['Cancel', 'Turn On'], defaultId: 0, cancelId: 0 };
+    const r = await (settingsWin ? dialog.showMessageBox(settingsWin, o) : dialog.showMessageBox(o));
+    if (r.response !== 1) return;
+  }
+  store.set('level', l); if (l === 'locked') live.look = null; refreshTray(); push();
+}
+function refreshTray() {
+  if (!tray) return;
+  tray.setContextMenu(Menu.buildFromTemplate([
+    { label: 'Open Freefall', accelerator: OPEN, click: () => showPanel(true) },
+    { label: live.state === 'off' ? 'Start Talking' : 'Stop Talking', accelerator: TALK, click: talk },
+    { label: 'Stop Everything', click: stopAll }, { type: 'separator' },
+    { label: 'Security: ' + LEVELS[store.data.level].name, submenu: Object.entries(LEVELS).map(([id, l]) => ({ label: l.name, type: 'radio', checked: store.data.level === id, click: () => setLevel(id).then(refreshTray) })) },
+    { label: 'Settings…', click: showSettings }, { type: 'separator' }, { label: 'Quit Freefall', click: () => app.quit() },
+  ]));
+}
+const state = () => ({ phase: agent.phase, said: agent.said, error: agent.error || live.problem, approval: agent.approval, cost: agent.cost, live: live.state, heard: live.heard, saying: live.saying, speaking: live.speaking, hasKey: !!store.key, level: LEVELS[store.data.level].name, wayland: !computer.available });
+function push() { if (!panel.isDestroyed()) panel.webContents.send('state', state()); }
+
+const questions = {
+  state,
+  settings: () => ({ ...store.data, hasKey: !!store.key, secure: store.secure, levels: LEVELS, models: MODELS, voiceModels: VOICE_MODELS, voices: VOICES, facts: memory.facts, wayland: !computer.available, open: OPEN, talk: TALK, loginItem: process.platform === 'win32' ? app.getLoginItemSettings().openAtLogin : null }),
+  async saveKey(k) { k = String(k || '').trim(); try { await check({ base: API, key: k, model: store.data.model }); } catch (e) { return e.message; } store.setKey(k); push(); return ''; },
+  removeKey() { store.setKey(''); push(); },
+  async set(k, v) {
+    if (k === 'level') await setLevel(v);
+    else if (k === 'loginItem') { if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: !!v }); }
+    else if (k === 'model' ? MODELS[v] : k === 'voiceModel' ? VOICE_MODELS[v] : k === 'voice' ? VOICES.includes(v) : true) store.set(k, v);
+  },
+  forget(f) { if (memory.facts.includes(f)) memory.save(memory.facts.filter(x => x !== f)); },
+};
+const orders = {
+  send: t => { send(t); panel.hide(); showPanel(false); },   // hiding first hands the keyboard back to the app behind
+  answer: ok => agent.answer(ok === true), stop: stopAll, talk, settings: showSettings, hide: () => { stopAll(); panel.hide(); },
+  fresh: () => { live.end(); agent.reset(); },
+  size: h => { const [w] = panel.getSize(); panel.setResizable(true); panel.setSize(w, Math.max(90, Math.min(700, Math.round(h) || 90))); panel.setResizable(false); },
+  mic: b => live.hear(b), cut: (item, ms) => live.wasCut(String(item), Number(ms)), micFailed: why => live.fail('Could not use the microphone: ' + why),
+  link: u => { if (u === 'keys') shell.openExternal('https://platform.openai.com/api-keys'); },
+  done: () => { store.set('onboarded', true); settingsWin?.close(); showPanel(true); },
+  overlayEmpty: () => overlayWin.hide(),
+};
+
+app.whenReady().then(async () => {
+  store = new Store(app.getPath('userData'), safeStorage); memory = new Memory(app.getPath('userData'));
+  // Only Freefall's own pages get the microphone; nothing gets anything else.
+  session.defaultSession.setPermissionRequestHandler((wc, p, cb, d) => cb(p === 'media' && wc === panel?.webContents && !(d.mediaTypes || []).includes('video')));
+  session.defaultSession.setPermissionCheckHandler((wc, p) => p === 'media' && wc === panel?.webContents);
+  ipcMain.handle('ask', (e, what, ...a) => ours(e.senderFrame) && Object.hasOwn(questions, what) ? questions[what](...a) : null);
+  ipcMain.on('tell', (e, what, ...a) => { if (ours(e.senderFrame) && Object.hasOwn(orders, what)) orders[what](...a); });
+
+  panel = windowFor('panel.html', { width: 440, height: 130, frame: false, resizable: false, maximizable: false, fullscreenable: false, skipTaskbar: true, alwaysOnTop: true, title: 'Freefall', backgroundColor: '#1d1d20' });
+  panel.setAlwaysOnTop(true, 'pop-up-menu'); panel.setContentProtection(true);   // on Windows this keeps it out of screenshots
+  panel.on('close', e => { if (!quitting) { e.preventDefault(); panel.hide(); } });
+  overlayWin = windowFor('overlay.html', { frame: false, transparent: true, hasShadow: false, focusable: false, skipTaskbar: true, resizable: false, alwaysOnTop: true, title: 'Freefall drawing' });
+  overlayWin.setIgnoreMouseEvents(true); overlayWin.setContentProtection(true);
+
+  let backend = null; try { backend = input.open(); } catch (e) { console.error(e.message); }
+  computer = new Computer({ input: backend, overlay, panel: () => panel });
+  agent = new Agent({ settings: () => ({ ...store.data, key: store.key, base: API }), computer, memory, shell: commands, trash: p => shell.trashItem(p) });
+  let pushing = null;
+  const changed = () => { pushing ??= setTimeout(() => { pushing = null; push(); }, 30); };
+  agent.on('change', () => {
+    changed();
+    if (agent.busy && awake === null) awake = powerSaveBlocker.start('prevent-display-sleep'); else if (!agent.busy && awake !== null) { powerSaveBlocker.stop(awake); awake = null; }
+    if (agent.approval && agent.approval !== agent.told) live.tell("The agent is waiting for the user to click Allow or Don't allow for: " + agent.approval);
+    if (agent.error && agent.error !== agent.toldError) live.tell('The agent hit a problem and stopped: ' + agent.error);
+    if (agent.approval || agent.error) showPanel(false);
+    agent.told = agent.approval; agent.toldError = agent.error;
+  });
+  agent.on('finished', t => live.tell('The computer agent finished and reports: ' + t));
+  live.on('change', changed); live.on('task', send); live.on('stop', () => agent.stop()); live.on('text', c => computer.showText(c.text, c.color, c.background)); live.on('cost', c => agent.addCost(c));
+  live.on('play', (item, pcm) => panel.webContents.send('play', item, pcm)); live.on('cut', () => panel.webContents.send('cut')); live.on('ended', refreshTray);
+  setInterval(() => live.idle(300, agent.busy), 15_000);
+  setInterval(() => { if ((agent.busy || live.state !== 'off') && computer.escTwice()) stopAll(); }, 40);
+
+  if (testing) return require('../test/selftest')({ agent, live, computer, store, memory, panel, overlayWin, showPanel, showSettings, settings: () => settingsWin, windowFor, questions });
+  try { tray = new Tray(nativeImage.createFromPath(ICON).resize({ width: 22, height: 22 })); tray.setToolTip('Freefall'); tray.on('click', () => showPanel(true)); refreshTray(); } catch (e) { console.error('No tray: ' + e.message); }
+  const missed = [[OPEN, toggle], [TALK, talk]].filter(([k, f]) => !globalShortcut.register(k, f));
+  if (missed.length) console.error('Shortcuts already in use: ' + missed.map(m => m[0]).join(', '));
+  console.log('Freefall is ready. Screen control: ' + (computer.available ? 'on' : 'off'));
+  if (store.data.onboarded && store.key) showPanel(true); else showSettings();
+});

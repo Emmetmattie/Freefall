@@ -6,3 +6,6 @@ build/
 mcp.json
 voice.json
 *.log
+node_modules/
+desktop/dist/
+desktop/shots/

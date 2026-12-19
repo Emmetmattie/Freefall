@@ -1,0 +1,84 @@
+name: Windows and Linux
+on:
+  push:
+    branches: [main, desktop]
+    paths: ['desktop/**', '.github/workflows/desktop.yml']
+    tags: ['desktop-v*']
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    defaults: { run: { working-directory: desktop, shell: bash } }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24 }
+      - name: Desktop for testing
+        if: runner.os == 'Linux'
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq xvfb openbox xdotool libxtst6 libnss3 libgtk-3-0t64 libsecret-1-0 libgbm1 libasound2t64 fonts-noto-color-emoji
+      - run: npm install --no-audit --no-fund
+      - run: npm test
+      - name: Self-test, Windows
+        if: runner.os == 'Windows'
+        run: npm run selftest
+      - name: Self-test, Linux
+        if: runner.os == 'Linux'
+        run: XDG_SESSION_TYPE=x11 xvfb-run -a -s "-screen 0 1280x800x24" bash -c 'openbox & sleep 1; npm run selftest'
+      - run: npm run dist
+      - name: Install and open it, Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Start-Process dist\Freefall-Windows-Setup.exe -ArgumentList '/S' -Wait
+          $exe = "$env:LOCALAPPDATA\Programs\Freefall\Freefall.exe"
+          if (!(Test-Path $exe)) { Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Depth 1; throw 'Not installed' }
+          $p = Start-Process $exe -PassThru -RedirectStandardOutput out.log -RedirectStandardError err.log
+          Start-Sleep 12; Get-Content out.log, err.log
+          if ($p.HasExited) { throw 'It closed' }
+          if (!(Get-Process Freefall | Where-Object MainWindowTitle -like 'Freefall*')) { throw 'No window' }
+          if (!(Select-String -Quiet 'Screen control: on' out.log)) { throw 'No screen control' }
+          Stop-Process -Name Freefall -Force
+      - name: Install and open it, Linux
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y ./dist/Freefall-Linux.deb
+          cat > /tmp/open.sh <<'S'
+          openbox & sleep 1
+          "$@" > /tmp/out.log 2>&1 & sleep 12
+          cat /tmp/out.log; xdotool search --name '^Freefall' || exit 1
+          grep -q 'Screen control: on' /tmp/out.log || exit 1
+          S
+          XDG_SESSION_TYPE=x11 xvfb-run -a -s "-screen 0 1280x800x24" bash /tmp/open.sh /opt/Freefall/freefall --ozone-platform=x11
+          pkill -x freefall || true; sleep 2
+          chmod +x dist/Freefall-Linux.AppImage
+          APPIMAGE_EXTRACT_AND_RUN=1 XDG_SESSION_TYPE=x11 xvfb-run -a -s "-screen 0 1280x800x24" bash /tmp/open.sh ./dist/Freefall-Linux.AppImage --no-sandbox
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: 'shots-${{ matrix.os }}', path: desktop/shots, if-no-files-found: ignore }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: files-${{ matrix.os }}
+          path: |
+            desktop/dist/Freefall-Windows-Setup.exe
+            desktop/dist/Freefall-Linux.deb
+            desktop/dist/Freefall-Linux.AppImage
+  # A desktop-v* tag adds the tested files to the release of the same version.
+  publish:
+    if: startsWith(github.ref, 'refs/tags/desktop-v')
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions: { contents: write, actions: read }
+    env: { GH_TOKEN: '${{ github.token }}', GH_REPO: '${{ github.repository }}' }
+    steps:
+      - run: |
+          gh run download ${{ github.run_id }} --pattern 'files-*' --dir files
+          mkdir out && find files -type f -exec mv {} out/ \;
+          cd out && sha256sum * | tee SHA256SUMS-desktop.txt
+          gh release upload "${GITHUB_REF_NAME#desktop-}" *
