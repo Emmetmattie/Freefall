@@ -125,13 +125,15 @@ enum Hotkey {
         }
         Task.detached { [connections] in await connections.connectAll() }
         agent.onFinished = { [weak self] text in
-            self?.buddy.flash(.happy, for: 2.5)
+            self?.buddy.flash(.happy, for: 2.5); self?.finishedAt = Date()
             self?.live.tell("The Mac agent finished and reports: \(text)")
             self?.textBack(text.isEmpty ? "Done." : text)
             if let self, self.spokenRequest, !self.store.hasOpenAIKey { self.say(text.isEmpty ? "Done." : text) }
             self?.spokenRequest = false
         }
         buddy.state = { [weak self] in self?.buddyState() ?? (.idle, false) }
+        buddy.bubble = { [weak self] in self?.bubbleText() ?? "" }
+        buddy.status = { [weak self] in self?.statusText() ?? "" }
         agent.timing = { WakeLog.write($0, file: "agent.log") }
         agent.rebuildSelf = { [weak self] in await self?.rebuildMyself() ?? "Failed: Midair is shutting down." }
         buddy.voiceLevel = { [weak self] in self?.audio.outputLevel ?? 0 }
@@ -514,6 +516,7 @@ enum Hotkey {
     private var ownerGate = OwnerGate()
     /// The last request was spoken, so the answer is read out (when there's no OpenAI voice chat).
     var spokenRequest = false
+    private var finishedAt = Date.distantPast
     private let speaker = AVSpeechSynthesizer()
     func say(_ text: String) {
         let u = AVSpeechUtterance(string: text)
@@ -697,8 +700,26 @@ enum Hotkey {
     }
 
     /// What the buddy should look like, and whether there is anything going on.
+    /// The orb's bubble at the pointer: only your words while you speak.
+    private func bubbleText() -> String {
+        if !wake.heardLive.isEmpty { return wake.heardLive }
+        return wake.awaitingRequest ? "Listening…" : ""
+    }
+
+    /// The pill beside the notch: what it's doing.
+    private func statusText() -> String {
+        if agent.approval != nil { return "Needs your OK" }
+        let said = agent.said.trimmingCharacters(in: .whitespacesAndNewlines)
+        switch agent.phase {
+        case .thinking: return said.isEmpty ? "Thinking…" : said
+        case .acting: return said.isEmpty ? "Working…" : said
+        case .idle: return Date().timeIntervalSince(finishedAt) < 4 ? said : ""
+        }
+    }
+
     private func buddyState() -> (mood: Mood, busy: Bool) {
         if agent.approval != nil { return (.asking, true) }
+        if wake.awaitingRequest || !wake.heardLive.isEmpty { return (.listening, true) }
         if live.state == .connecting { return (.thinking, true) }
         if live.state == .on {
             if live.userSpeaking { return (.listening, true) }
@@ -742,6 +763,7 @@ enum Hotkey {
         m.addItem(item("Show Typing Bar", #selector(menuToggleTypingBar), on: store.typingBar))
         m.addItem(item("Show Buddy at Cursor", #selector(menuToggleBuddy), on: store.buddy))
         let styles = NSMenu()
+        styles.addItem(item("Teardrop Orb", #selector(menuPickBuddyStyle), on: store.buddyStyle == "orb", tag: 3))
         styles.addItem(item("Notch Blob", #selector(menuPickBuddyStyle), on: store.buddyStyle == "notch", tag: 2))
         styles.addItem(item("Glowing Cloud", #selector(menuPickBuddyStyle), on: store.buddyStyle == "cloud", tag: 0))
         styles.addItem(item("Cartoon Guy", #selector(menuPickBuddyStyle), on: store.buddyStyle == "cartoon", tag: 1))
@@ -784,7 +806,7 @@ enum Hotkey {
             if a.runModal() == .alertSecondButtonReturn { store.security = .full }
     }
     @objc private func menuToggleBuddy() { store.buddy.toggle() }
-    @objc private func menuPickBuddyStyle(_ i: NSMenuItem) { store.buddyStyle = ["cloud", "cartoon", "notch"][i.tag] }
+    @objc private func menuPickBuddyStyle(_ i: NSMenuItem) { store.buddyStyle = ["cloud", "cartoon", "notch", "orb"][i.tag] }
     @objc private func menuPickVoice(_ i: NSMenuItem) { store.voice = Store.voices[i.tag] }
     @objc private func menuPickVoiceModel(_ i: NSMenuItem) { store.voiceModel = VoiceModel.all[i.tag].id }
     @objc private func menuToggleLogin() {

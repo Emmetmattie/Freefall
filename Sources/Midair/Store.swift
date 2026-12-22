@@ -32,7 +32,7 @@ enum Keychain {
 
 enum ActionSpeed: String, CaseIterable {
     case deliberate = "Deliberate", balanced = "Balanced", fast = "Fast"
-    var glide: Double { switch self { case .deliberate: 0.35; case .balanced: 0.12; case .fast: 0 } }
+    var glide: Double { switch self { case .deliberate: 0.35; case .balanced: 0.12; case .fast: 0.08 } }
     var gap: Double { switch self { case .deliberate: 0.25; case .balanced: 0.06; case .fast: 0.02 } }
     var settle: Double { switch self { case .deliberate: 0.6; case .balanced: 0.3; case .fast: 0.12 } }
 }
@@ -71,7 +71,7 @@ final class Store: ObservableObject {
     static let voices = ["cedar", "marin", "alloy", "ash", "ballad", "coral", "echo", "sage", "shimmer", "verse"]
 
     init() {
-        d.register(defaults: ["effort": "low", "speed": "Balanced", "voiceModel": "gpt-realtime-2.1-mini", "voice": "cedar", "wakeWord": true, "buddy": true, "typingBar": true, "webSearch": true, "buddyStyle": "notch", "butler": true, "watchScreen": true, "pauseEvery": 1.0])
+        d.register(defaults: ["effort": "low", "speed": "Fast", "voiceModel": "gpt-realtime-2.1-mini", "voice": "cedar", "wakeWord": true, "buddy": true, "typingBar": true, "webSearch": true, "buddyStyle": "orb", "butler": true, "watchScreen": true, "pauseEvery": 1.0])
         effort = d.string(forKey: "effort")!
         fast = d.bool(forKey: "fast")
         speed = ActionSpeed(rawValue: d.string(forKey: "speed")!) ?? .balanced

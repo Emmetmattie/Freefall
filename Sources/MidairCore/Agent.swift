@@ -391,11 +391,17 @@ public struct AgentSettings {
             if cfg.fast { body["service_tier"] = "fast" }
             return body
         }
-        return [
+        var body: JSON = [
             "model": p.model, "messages": Serialize.chat(history, system: instr),
             "tools": (cfg.lockedDown ? [] : connections?.functionTools(responses: false) ?? []) + Self.tools(responses: false, locked: cfg.lockedDown, fullAccess: cfg.fullAccess,
                                 canRebuild: rebuildSelf != nil && cfg.sourceDir != nil), "tool_choice": "auto",
         ]
+        if p.id == "openrouter" {
+            // Short thinking, and the quickest server OpenRouter has for this model.
+            body["reasoning"] = ["effort": cfg.effort]
+            body["provider"] = ["sort": "latency"]
+        }
+        return body
     }
 
     static func instructions(_ backend: Backend, _ custom: String, fullAccess: Bool = false, sourceDir: String? = nil) -> String {

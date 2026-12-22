@@ -49,7 +49,7 @@ struct SettingsView: View {
                 Picker("Action speed", selection: $store.speed) { ForEach(ActionSpeed.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
                 Toggle("Show the buddy at the cursor", isOn: $store.buddy)
                 Picker("Buddy style", selection: $store.buddyStyle) {
-                    Text("Notch blob").tag("notch"); Text("Glowing cloud").tag("cloud"); Text("Cartoon guy").tag("cartoon")
+                    Text("Teardrop orb").tag("orb"); Text("Notch blob").tag("notch"); Text("Glowing cloud").tag("cloud"); Text("Cartoon guy").tag("cartoon")
                 }
                 Toggle("Show the typing bar when Midair starts or wakes", isOn: $store.typingBar)
                 Text("Off: it stays out of the way and comes up only for approvals and problems. Your shortcut still opens it to type.")

@@ -437,3 +437,12 @@ final class MockAPI: URLProtocol {
         XCTAssertEqual(msgs[5]["role"] as? String, "assistant")
     }
 }
+
+final class WakeTimingTests: XCTestCase {
+    func testPause() {
+        XCTAssertEqual(WakePhrase.pauseMS("Jarvis, open Safari", requestMode: false), 550)
+        XCTAssertEqual(WakePhrase.pauseMS("Open Safari", requestMode: true), 750)
+        XCTAssertEqual(WakePhrase.pauseMS("Jarvis", requestMode: false), 1200)
+        XCTAssertEqual(WakePhrase.pauseMS("Open Safari and...", requestMode: true), 1200)
+    }
+}

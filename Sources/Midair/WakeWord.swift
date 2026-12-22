@@ -27,6 +27,12 @@ enum WakeLog {
 @MainActor final class WakeWord: NSObject, ObservableObject {
     @Published private(set) var listening = false
     @Published private(set) var problem: String?
+    /// What you're saying right now, once you've said the name (or pressed the mic). Shown in the
+    /// orb's bubble; never logged or sent anywhere by the listener.
+    @Published private(set) var heardLive = ""
+    /// The mic button or wiggle was used and it's waiting for you to speak.
+    @Published private(set) var awaitingRequest = false
+    private var clearHeard: Task<Void, Never>?
     /// Called once the user pauses, with anything they said after the name.
     var onWake: (String) -> Void = { _ in }
     var onHeardName: () -> Void = {}
@@ -76,11 +82,11 @@ enum WakeLog {
     /// listening for the name. Gives up after 8 seconds of nothing.
     func listenForRequest() async {
         stop(); try? await Task.sleep(for: .milliseconds(300))
-        requestMode = true
+        requestMode = true; awaitingRequest = true; heardLive = ""
         requestTimeout = Task { [weak self] in
             try? await Task.sleep(for: .seconds(8))
             guard !Task.isCancelled, let self, self.requestMode, !self.named else { return }
-            self.requestMode = false; WakeLog.write("no request heard"); self.stop(); await self.start()
+            self.requestMode = false; self.awaitingRequest = false; WakeLog.write("no request heard"); self.stop(); await self.start()
         }
         WakeLog.write("listening for a request")
         await start()
@@ -144,10 +150,12 @@ enum WakeLog {
             onTranscript(text)
             #endif
             if requestMode || WakePhrase.match(text) != nil {
+                let rest = requestMode ? text : (WakePhrase.match(text) ?? "")
+                clearHeard?.cancel(); heardLive = rest.isEmpty ? "Jarvis…" : rest
                 if !named { named = true; namedAt = Date(); WakeLog.write("heard the name"); onHeardName() }
                 pause?.cancel()
                 pause = Task { [weak self] in
-                    try? await Task.sleep(for: .milliseconds(self?.requestMode == true ? 1200 : 800))
+                    try? await Task.sleep(for: .milliseconds(WakePhrase.pauseMS(text, requestMode: self?.requestMode == true)))
                     if !Task.isCancelled { self?.wake(g) }
                 }
             }
@@ -184,7 +192,8 @@ enum WakeLog {
     private func wake(_ g: Int) {
         guard g == generation, listening else { return }
         let rest = requestMode ? transcript : (WakePhrase.match(transcript) ?? "")
-        requestMode = false; requestTimeout?.cancel()
+        requestMode = false; requestTimeout?.cancel(); awaitingRequest = false
+        clearHeard = Task { [weak self] in try? await Task.sleep(for: .seconds(2.5)); if !Task.isCancelled { self?.heardLive = "" } }
         // From just before the name: earlier room noise would blur the voiceprint.
         let audio = mic.recent(seconds: min(8, Date().timeIntervalSince(namedAt) + 2))
         stop()
