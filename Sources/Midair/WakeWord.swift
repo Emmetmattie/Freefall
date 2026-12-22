@@ -50,6 +50,9 @@ enum WakeLog {
     private var named = false
     private var namedAt = Date()
     private var wanted = false
+    /// Set by listenForRequest: everything said is the request, no name needed.
+    private var requestMode = false
+    private var requestTimeout: Task<Void, Never>?
 
     func start(useMic: Bool = true, keepProblem: Bool = false) async {
         guard !wanted else { return }
@@ -67,6 +70,20 @@ enum WakeLog {
         }
         listening = true
         listen()
+    }
+
+    /// Listens for one request without the name (the mic button, the wiggle), then goes back to
+    /// listening for the name. Gives up after 8 seconds of nothing.
+    func listenForRequest() async {
+        stop(); try? await Task.sleep(for: .milliseconds(300))
+        requestMode = true
+        requestTimeout = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(8))
+            guard !Task.isCancelled, let self, self.requestMode, !self.named else { return }
+            self.requestMode = false; WakeLog.write("no request heard"); self.stop(); await self.start()
+        }
+        WakeLog.write("listening for a request")
+        await start()
     }
 
     func stop() {
@@ -126,11 +143,11 @@ enum WakeLog {
             #if MIDAIR_TEST
             onTranscript(text)
             #endif
-            if WakePhrase.match(text) != nil {
+            if requestMode || WakePhrase.match(text) != nil {
                 if !named { named = true; namedAt = Date(); WakeLog.write("heard the name"); onHeardName() }
                 pause?.cancel()
                 pause = Task { [weak self] in
-                    try? await Task.sleep(for: .milliseconds(800))
+                    try? await Task.sleep(for: .milliseconds(self?.requestMode == true ? 1200 : 800))
                     if !Task.isCancelled { self?.wake(g) }
                 }
             }
@@ -166,7 +183,8 @@ enum WakeLog {
 
     private func wake(_ g: Int) {
         guard g == generation, listening else { return }
-        let rest = WakePhrase.match(transcript) ?? ""
+        let rest = requestMode ? transcript : (WakePhrase.match(transcript) ?? "")
+        requestMode = false; requestTimeout?.cancel()
         // From just before the name: earlier room noise would blur the voiceprint.
         let audio = mic.recent(seconds: min(8, Date().timeIntervalSince(namedAt) + 2))
         stop()

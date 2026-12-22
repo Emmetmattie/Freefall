@@ -103,7 +103,7 @@ import MidairCore
         cfg.height = Int((b.height / sc).rounded())
         cfg.showsCursor = true
         let img = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: cfg)
-        guard let jpg = NSBitmapImageRep(cgImage: img).representation(using: .jpeg, properties: [.compressionFactor: 0.8]) else {
+        guard let jpg = NSBitmapImageRep(cgImage: img).representation(using: .jpeg, properties: [.compressionFactor: speed() == .fast ? 0.72 : 0.8]) else {
             throw APIError(status: 0, message: "Could not encode the screen.")
         }
         return Screenshot(data: jpg, mime: "image/jpeg", width: img.width, height: img.height)
@@ -123,7 +123,7 @@ import MidairCore
     // MARK: actions
 
     func perform(_ a: JSON) async throws {
-        defer { lastActed = Date() }
+
         let flags = flags(a["keys"])
         switch a["type"] as? String {
         case "click":
@@ -178,6 +178,7 @@ import MidairCore
             try await Task.sleep(for: .seconds(1))
         default: break
         }
+        lastActed = Date()
         try await Task.sleep(for: .seconds(speed().gap))
     }
 

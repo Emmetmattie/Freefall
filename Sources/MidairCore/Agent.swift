@@ -184,8 +184,8 @@ public struct AgentSettings {
                 }
                 inFlight = request
                 let result: Reply
-                let started = Date(), upload = timing == nil ? 0 : ((try? JSONSerialization.data(withJSONObject: body).count) ?? 0)
-                do { result = try await request.value; timing?(String(format: "request %.2fs, sent %d KB, tokens in %d (cached %d), out %d, %@", Date().timeIntervalSince(started), upload / 1024, result.usage.input, result.usage.cached, result.usage.output, provider.model)) }
+                let started = Date()
+                do { result = try await request.value; timing?(String(format: "request %.2fs, sent %d KB, tokens in %d (cached %d), out %d, %@", Date().timeIntervalSince(started), result.uploadBytes / 1024, result.usage.input, result.usage.cached, result.usage.output, provider.model)) }
                 catch let e as APIError where (e.exhausted || e.badKey) && activeIndex + 1 < all.count {
                     activeIndex += 1
                     said = "\(provider.name) \(e.badKey ? "was rejected" : "ran out") — switching to \(all[activeIndex].name)."

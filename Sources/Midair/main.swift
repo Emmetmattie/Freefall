@@ -128,6 +128,8 @@ enum Hotkey {
             self?.buddy.flash(.happy, for: 2.5)
             self?.live.tell("The Mac agent finished and reports: \(text)")
             self?.textBack(text.isEmpty ? "Done." : text)
+            if let self, self.spokenRequest, !self.store.hasOpenAIKey { self.say(text.isEmpty ? "Done." : text) }
+            self?.spokenRequest = false
         }
         buddy.state = { [weak self] in self?.buddyState() ?? (.idle, false) }
         agent.timing = { WakeLog.write($0, file: "agent.log") }
@@ -169,7 +171,9 @@ enum Hotkey {
             // Voice chat is OpenAI-only; with another provider, what was said after the name is the request.
             self.buddy.flash(.hello, for: 1.6)
             let t = rest.trimmingCharacters(in: .whitespacesAndNewlines)
-            if t.isEmpty { self.show() } else { self.send(t) }
+            if t.isEmpty { self.show() } else { self.spokenRequest = true; self.send(t) }
+            // No conversation starts, so nothing else turns listening back on.
+            Task { try? await Task.sleep(for: .milliseconds(600)); await self.wake.start() }
         }
         // Listen for the name whenever no conversation is on. The delay lets one mic session close before the next opens.
         Publishers.CombineLatest3(store.$wakeWord, store.$hasKey, live.$state.map { $0 == .off }.removeDuplicates())
@@ -508,6 +512,14 @@ enum Hotkey {
     }
 
     private var ownerGate = OwnerGate()
+    /// The last request was spoken, so the answer is read out (when there's no OpenAI voice chat).
+    var spokenRequest = false
+    private let speaker = AVSpeechSynthesizer()
+    func say(_ text: String) {
+        let u = AVSpeechUtterance(string: text)
+        u.voice = AVSpeechSynthesisVoice.speechVoices().filter { $0.language == "en-GB" }.max { $0.quality.rawValue < $1.quality.rawValue } ?? AVSpeechSynthesisVoice(language: "en-GB")
+        speaker.stopSpeaking(at: .immediate); speaker.speak(u)
+    }
     private var doubts: [Date] = []
     /// Being ignored without a word is baffling, so say why the second time.
     private func doubted() {
@@ -828,8 +840,9 @@ enum Hotkey {
         glow.play()
         buddy.flash(.hello, for: 1.6)
         guard let key = store.openAIKey, !key.isEmpty else {
-            live.problem = "Live voice needs an OpenAI key. Add the OpenAI provider in Settings (voice is OpenAI-only)."
-            show(); showSettings(); return
+            // Without OpenAI there's no voice chat: listen on the Mac for one request instead.
+            live.problem = nil; spokenRequest = true
+            await wake.listenForRequest(); return
         }
         guard await AVCaptureDevice.requestAccess(for: .audio) else {
             live.problem = "Live conversation needs the microphone. Turn Midair on in System Settings > Privacy & Security > Microphone."

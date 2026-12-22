@@ -118,6 +118,17 @@ final class MockAPI: URLProtocol {
         XCTAssertEqual(calls, h.filter { ($0["type"] as? String ?? "").hasSuffix("_output") }.count)
     }
 
+    func testUploadSizeUsesStreamedPayload() async throws {
+        let c = URLSessionConfiguration.ephemeral
+        c.protocolClasses = [MockAPI.self]
+        let client = OpenAIClient(session: URLSession(configuration: c))
+        MockAPI.steps = [.say("OK")]
+        let body = ["input": "data:image/jpeg;base64,////"]
+        let reply = try await client.respond(base: URL(string: "https://example.invalid")!, key: "test", provider: "test", body: body, onText: { _ in })
+        XCTAssertEqual(reply.uploadBytes, #"{"input":"data:image/jpeg;base64,////","stream":true}"#.utf8.count)
+        XCTAssertEqual(MockAPI.bodies.first?.json["input"] as? String, body["input"])
+    }
+
     func testActsThenFinishes() async {
         MockAPI.steps = [.act([click, ["type": "type", "text": "hi"]]), .say("Done")]
         agent.send("do it")
