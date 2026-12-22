@@ -446,5 +446,10 @@ final class WakeTimingTests: XCTestCase {
         XCTAssertEqual(WakePhrase.pauseMS("Jarvis, open Safari and", requestMode: false, full: true), 2500)
         XCTAssertEqual(WakePhrase.pauseMS("Open Safari", requestMode: true), 1500)
         XCTAssertEqual(WakePhrase.pauseMS("", requestMode: true), 4000)
+        XCTAssertEqual(WakePhrase.beforeStop("open Safari and find the weather. Stop."), "open Safari and find the weather")
+        XCTAssertEqual(WakePhrase.beforeStop("open Safari stop recording"), "open Safari")
+        XCTAssertEqual(WakePhrase.beforeStop("Stop"), "")
+        XCTAssertNil(WakePhrase.beforeStop("open the bus stop map please"))
+        XCTAssertNil(WakePhrase.beforeStop("open Safari"))
     }
 }

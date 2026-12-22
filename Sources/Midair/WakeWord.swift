@@ -61,11 +61,22 @@ enum WakeLog {
     /// No voice chat follows the name (no OpenAI key), so the request has to be heard in full here:
     /// wait for it to start, and for a real pause before sending.
     var expectsRequest = false
+    /// In that case the request is recorded until you say "stop": this holds what was said before
+    /// the recognizer restarted, so a long request carries across restarts.
+    private var carried = ""
+    private var stopMode: Bool { expectsRequest || requestMode }
+    private var requestCap: Task<Void, Never>?
+    /// Everything said for the request so far.
+    private var currentRequest: String {
+        let seg = requestMode ? transcript : (WakePhrase.match(transcript) ?? "")
+        return [carried, seg].filter { !$0.isEmpty }.joined(separator: " ")
+    }
     private var requestTimeout: Task<Void, Never>?
 
     func start(useMic: Bool = true, keepProblem: Bool = false) async {
         guard !wanted else { return }
         wanted = true
+        if !requestMode { carried = ""; awaitingRequest = false }
         if !keepProblem { problem = nil }
         let speech = await Self.askSpeech()
         let micOK = await AVCaptureDevice.requestAccess(for: .audio)
@@ -85,7 +96,7 @@ enum WakeLog {
     /// listening for the name. Gives up after 8 seconds of nothing.
     func listenForRequest() async {
         stop(); try? await Task.sleep(for: .milliseconds(300))
-        requestMode = true; awaitingRequest = true; heardLive = ""
+        requestMode = true; awaitingRequest = true; heardLive = ""; carried = ""
         requestTimeout = Task { [weak self] in
             try? await Task.sleep(for: .seconds(8))
             guard !Task.isCancelled, let self, self.requestMode, !self.named else { return }
@@ -112,6 +123,7 @@ enum WakeLog {
         guard listening, let recognizer else { return }
         generation += 1
         let g = generation
+        if stopMode, named { carried = currentRequest; requestMode = true }   // keep recording across a restart
         transcript = ""; named = false
         task?.cancel()
         let r = SFSpeechAudioBufferRecognitionRequest()
@@ -153,9 +165,26 @@ enum WakeLog {
             onTranscript(text)
             #endif
             if requestMode || WakePhrase.match(text) != nil {
+                let firstWords = !named && carried.isEmpty
+                if !named { named = true; if firstWords { namedAt = Date(); WakeLog.write("heard the name"); onHeardName() } }
+                if stopMode {
+                    // Records until you say "stop", however long you pause.
+                    requestTimeout?.cancel()
+                    let req = currentRequest
+                    clearHeard?.cancel()
+                    if let done = WakePhrase.beforeStop(req) { finish(done, g); return }
+                    heardLive = req.isEmpty ? "Listening… say “stop” to send" : req
+                    if requestCap == nil {
+                        requestCap = Task { [weak self] in   // a safety limit: sends after 2 minutes
+                            try? await Task.sleep(for: .seconds(120))
+                            guard !Task.isCancelled, let self else { return }
+                            WakeLog.write("request recording hit 2 minutes"); self.finish(self.currentRequest, self.generation)
+                        }
+                    }
+                    return
+                }
                 let rest = requestMode ? text : (WakePhrase.match(text) ?? "")
                 clearHeard?.cancel(); heardLive = rest.isEmpty ? "Jarvis…" : rest
-                if !named { named = true; namedAt = Date(); WakeLog.write("heard the name"); onHeardName() }
                 pause?.cancel()
                 pause = Task { [weak self] in
                     try? await Task.sleep(for: .milliseconds(WakePhrase.pauseMS(text, requestMode: self?.requestMode == true, full: self?.expectsRequest == true)))
@@ -164,9 +193,9 @@ enum WakeLog {
             }
         }
         guard ended else { return }
-        if named, expectsRequest, !requestMode, (WakePhrase.match(transcript) ?? "").isEmpty {
-            // The recognizer stopped after just the name: keep listening for what comes next.
-            pause?.cancel(); requestMode = true; awaitingRequest = true; listen(); return
+        if named, stopMode {   // the recognizer stopped on a pause: keep recording until "stop"
+            if !awaitingRequest { awaitingRequest = true }
+            listen(); return
         }
         if named { wake(g); return }
         generation += 1
@@ -196,9 +225,23 @@ enum WakeLog {
         stop(); await start()
     }
 
-    private func wake(_ g: Int) {
+    /// "Stop" was said: send what came before it, or, if nothing did, drop it and listen for the name again.
+    private func finish(_ text: String, _ g: Int) {
         guard g == generation, listening else { return }
-        let rest = requestMode ? transcript : (WakePhrase.match(transcript) ?? "")
+        requestCap?.cancel(); requestCap = nil
+        if text.isEmpty {
+            WakeLog.write("request cancelled")
+            carried = ""; requestMode = false; awaitingRequest = false; heardLive = ""; pause?.cancel()
+            named = false; listen(); return
+        }
+        wake(g, text: text)
+    }
+
+    private func wake(_ g: Int, text: String? = nil) {
+        guard g == generation, listening else { return }
+        let rest = text ?? (requestMode ? transcript : (WakePhrase.match(transcript) ?? ""))
+        heardLive = rest
+        carried = ""; requestCap?.cancel(); requestCap = nil
         requestMode = false; requestTimeout?.cancel(); awaitingRequest = false
         clearHeard = Task { [weak self] in try? await Task.sleep(for: .seconds(2.5)); if !Task.isCancelled { self?.heardLive = "" } }
         // From just before the name: earlier room noise would blur the voiceprint.

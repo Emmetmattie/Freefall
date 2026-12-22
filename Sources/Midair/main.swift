@@ -714,7 +714,7 @@ enum Hotkey {
     /// The orb's bubble at the pointer: only your words while you speak.
     private func bubbleText() -> String {
         if !wake.heardLive.isEmpty { return wake.heardLive }
-        return wake.awaitingRequest ? "Listening…" : ""
+        return wake.awaitingRequest ? "Listening… say “stop” to send" : ""
     }
 
     /// The pill beside the notch: what it's doing.
