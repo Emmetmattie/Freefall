@@ -102,7 +102,11 @@ final class Store: ObservableObject {
         var configs: [Provider] = []
         if let data = d.data(forKey: "providers"), let saved = try? JSONDecoder().decode([Provider].self, from: data) {
             // A known provider's key only ever goes to that provider's own address.
-            configs = saved.map { var p = $0; if let t = ProviderCatalog.template(p.id) { p.base = t.base }; return p }
+            configs = saved.map { var p = $0; if let t = ProviderCatalog.template(p.id) { p.base = t.base }
+                if let next = ProviderCatalog.retired[p.model], let t = ProviderCatalog.template(p.id), t.model == next {
+                    p.model = next; p.inputUSD = t.inputUSD; p.cachedUSD = t.cachedUSD; p.outputUSD = t.outputUSD
+                }
+                return p }
         } else {
             configs = ProviderCatalog.defaults
         }

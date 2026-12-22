@@ -165,10 +165,14 @@ enum Hotkey {
         wake.onWake = { [weak self] rest in
             guard let self else { return }
             reveal()
-            Task { await self.startLive(firstWords: rest) }
+            if self.store.hasOpenAIKey { Task { await self.startLive(firstWords: rest) }; return }
+            // Voice chat is OpenAI-only; with another provider, what was said after the name is the request.
+            self.buddy.flash(.hello, for: 1.6)
+            let t = rest.trimmingCharacters(in: .whitespacesAndNewlines)
+            if t.isEmpty { self.show() } else { self.send(t) }
         }
         // Listen for the name whenever no conversation is on. The delay lets one mic session close before the next opens.
-        Publishers.CombineLatest3(store.$wakeWord, store.$hasOpenAIKey, live.$state.map { $0 == .off }.removeDuplicates())
+        Publishers.CombineLatest3(store.$wakeWord, store.$hasKey, live.$state.map { $0 == .off }.removeDuplicates())
             .debounce(for: .seconds(0.7), scheduler: DispatchQueue.main)
             .sink { [weak self] on, key, idle in
                 guard let self else { return }
@@ -433,7 +437,7 @@ enum Hotkey {
 
     private var listeningSummary: String {
         if live.state != .off { return "In a conversation" }
-        if !store.hasOpenAIKey { return "Not listening: add an OpenAI key" }
+        if !store.hasKey { return "Not listening: add a key" }
         if !store.wakeWord { return "Not listening for “Jarvis”" }
         if wake.listening { return "Listening for “Jarvis”" }
         if let p = wake.problem { return "Not listening: " + p }
@@ -699,7 +703,7 @@ enum Hotkey {
 
     /// Restarts the wake word if it should be on but is not (after sleep or a lost mic).
     private func keepListening() {
-        guard store.wakeWord, store.hasOpenAIKey, live.state == .off, !wake.listening, wake.problem == nil else { return }
+        guard store.wakeWord, store.hasKey, live.state == .off, !wake.listening, wake.problem == nil else { return }
         Task { await wake.start() }
     }
 
