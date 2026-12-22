@@ -1,5 +1,5 @@
 'use strict';
-// Runs apart from the app, so a fault in the listener can't take Freefall down.
+// Runs apart from the app, so a fault in the listener can't take Midair down.
 const { Spotter } = require('./spotter');
 const port = process.parentPort, spotter = new Spotter(process.argv[2]);
 port.on('message', ({ data }) => {

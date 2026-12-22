@@ -1,5 +1,5 @@
 'use strict';
-const $ = id => document.getElementById(id), F = window.freefall;
+const $ = id => document.getElementById(id), F = window.midair;
 let seen = false, onboarded = false;
 const fill = (id, o) => $(id).replaceChildren(...o.map(([v, t]) => new Option(t, v)));
 async function load() {

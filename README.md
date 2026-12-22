@@ -1,4 +1,6 @@
-# Freefall
+# Midair
+
+*Formerly called Freefall. It was renamed because another project already used that name.*
 
 An AI that uses your computer for you. On a Mac it lives in the notch: say "Jarvis", ask for something, and it clicks, types, runs commands and works with your files. You bring your own API key.
 
@@ -6,9 +8,9 @@ An AI that uses your computer for you. On a Mac it lives in the notch: say "Jarv
 
 ## Download
 
-- **Mac** (macOS 14 or later): [Freefall.zip](https://github.com/Emmetmattie/Freefall/releases/latest/download/Freefall.zip)
-- **Windows** (10 or 11, 64-bit, beta): [Freefall-Windows-Setup.exe](https://github.com/Emmetmattie/Freefall/releases/latest/download/Freefall-Windows-Setup.exe)
-- **Linux** (64-bit, beta): [Freefall-Linux.deb](https://github.com/Emmetmattie/Freefall/releases/latest/download/Freefall-Linux.deb) for Ubuntu, Debian and Mint, or [Freefall-Linux.AppImage](https://github.com/Emmetmattie/Freefall/releases/latest/download/Freefall-Linux.AppImage) for others
+- **Mac** (macOS 14 or later): [Midair.zip](https://github.com/Emmetmattie/Midair/releases/latest/download/Midair.zip)
+- **Windows** (10 or 11, 64-bit, beta): [Midair-Windows-Setup.exe](https://github.com/Emmetmattie/Midair/releases/latest/download/Midair-Windows-Setup.exe)
+- **Linux** (64-bit, beta): [Midair-Linux.deb](https://github.com/Emmetmattie/Midair/releases/latest/download/Midair-Linux.deb) for Ubuntu, Debian and Mint, or [Midair-Linux.AppImage](https://github.com/Emmetmattie/Midair/releases/latest/download/Midair-Linux.AppImage) for others
 
 None of these are signed with a paid certificate, so your system warns you the first time. On Windows, choose More info, then Run anyway.
 
@@ -29,8 +31,8 @@ To build it, with Node 22 or later: `cd desktop && npm install && node wake/fetc
 Needs macOS 14 or later and Xcode's command line tools. No other dependencies.
 
 ```sh
-./build.sh          # build/Freefall.app
-./build.sh share    # build/share/Freefall.zip, to give to someone
+./build.sh          # build/Midair.app
+./build.sh share    # build/share/Midair.zip, to give to someone
 swift test
 ```
 
@@ -64,11 +66,11 @@ Open the app and follow the welcome page: API key, permissions, security level, 
 | Texting, web search | on | on | on | off |
 | Screen shared in voice chats | on | on | on | off |
 
-At every level, if OpenAI flags a step as a possible trick, Freefall stops and asks. See [SECURITY.md](SECURITY.md) for what this does and doesn't protect against.
+At every level, if OpenAI flags a step as a possible trick, Midair stops and asks. See [SECURITY.md](SECURITY.md) for what this does and doesn't protect against.
 
 ## Privacy
 
-Freefall has no server and no analytics. Screenshots, requests and the files it reads go to the AI provider you choose; voice chats go to OpenAI. Wake-word audio and your voiceprint stay on the Mac. Keys are in the Keychain. Things you ask it to remember are kept in a file on the Mac and sent to the AI with each request.
+Midair has no server and no analytics. Screenshots, requests and the files it reads go to the AI provider you choose; voice chats go to OpenAI. Wake-word audio and your voiceprint stay on the Mac. Keys are in the Keychain. Things you ask it to remember are kept in a file on the Mac and sent to the AI with each request.
 
 ## Credits
 

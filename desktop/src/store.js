@@ -11,7 +11,7 @@ class Store {
     this.data = { ...DEFAULTS, ...read(this.file) }; this.key = '';
     if (this.secure) try { this.key = safe.decryptString(fs.readFileSync(this.keyFile)); } catch {}
   }
-  /** False when the system has no key store; the key is then only kept until Freefall closes. */
+  /** False when the system has no key store; the key is then only kept until Midair closes. */
   get secure() { return this.safe.isEncryptionAvailable() && (process.platform !== 'linux' || this.safe.getSelectedStorageBackend() !== 'basic_text'); }
   set(k, v) { if (!(k in DEFAULTS) || typeof v !== typeof DEFAULTS[k]) return; this.data[k] = v; write(this.file, JSON.stringify(this.data, null, 2)); }
   setKey(k) {
@@ -20,7 +20,7 @@ class Store {
     if (this.secure) write(this.keyFile, this.safe.encryptString(this.key));
   }
 }
-/** Short facts the user asked Freefall to remember. */
+/** Short facts the user asked Midair to remember. */
 class Memory {
   constructor(dir) { this.file = path.join(dir, 'memory.json'); this.facts = [].concat(read(this.file) || []).filter(f => typeof f === 'string'); }
   save(f) { write(this.file, JSON.stringify(f)); this.facts = f; }

@@ -1,8 +1,8 @@
-FREEFALL
+MIDAIR
 An AI that uses your Mac for you. Needs a Mac with Apple silicon and macOS 14 or later.
 
 OPENING IT THE FIRST TIME
-1. Move Freefall to your Applications folder.
+1. Move Midair to your Applications folder.
 2. Open it. macOS will say it can't check the app, because this copy isn't
    registered with Apple. Only go on if you trust who gave it to you.
 3. Open System Settings > Privacy & Security, scroll down, and click Open Anyway.

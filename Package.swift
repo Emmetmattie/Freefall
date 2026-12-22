@@ -2,11 +2,11 @@
 import PackageDescription
 
 let package = Package(
-    name: "Freefall",
+    name: "Midair",
     platforms: [.macOS(.v14)],
     targets: [
-        .target(name: "FreefallCore"),
-        .executableTarget(name: "Freefall", dependencies: ["FreefallCore"]),
-        .testTarget(name: "FreefallCoreTests", dependencies: ["FreefallCore"]),
+        .target(name: "MidairCore"),
+        .executableTarget(name: "Midair", dependencies: ["MidairCore"]),
+        .testTarget(name: "MidairCoreTests", dependencies: ["MidairCore"]),
     ]
 )

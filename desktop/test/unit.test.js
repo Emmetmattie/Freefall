@@ -5,7 +5,7 @@ const { Store, Memory } = require('../src/store'), { Agent, tools } = require('.
 const win = process.platform === 'win32', tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'ff-')), trash = async p => fs.renameSync(p, p + '.trashed');
 
 test('private and system paths are noticed', () => {
-  for (const p of ['~/.ssh/id_rsa', '~/project/.env', '~/.aws/credentials', '\\\\server\\share\\x', '//server/share', '~/../../etc/shadow', ...(win ? ['~/AppData/Local/Google/Chrome/User Data/Default/Login Data', '~/AppData/Roaming/Freefall/key.bin', '~/project/.ENV', '~/project/.env.', '~/a.txt:hidden'] : ['~/.config/google-chrome/Default', '~/.config/Freefall/key.bin', '~/.bash_history', '/proc/self/environ'])]) assert.ok(win && p.includes('etc') || pathRisk(p, false), p);
+  for (const p of ['~/.ssh/id_rsa', '~/project/.env', '~/.aws/credentials', '\\\\server\\share\\x', '//server/share', '~/../../etc/shadow', ...(win ? ['~/AppData/Local/Google/Chrome/User Data/Default/Login Data', '~/AppData/Roaming/Midair/key.bin', '~/project/.ENV', '~/project/.env.', '~/a.txt:hidden'] : ['~/.config/google-chrome/Default', '~/.config/Midair/key.bin', '~/.bash_history', '/proc/self/environ'])]) assert.ok(win && p.includes('etc') || pathRisk(p, false), p);
   for (const p of win ? ['C:\\Windows\\x', '~/AppData/Roaming/Microsoft/Windows/Start Menu/Programs/Startup/a.bat'] : ['~/.bashrc', '/etc/hosts', '~/.config/autostart/a.desktop', '/usr/bin/x']) { assert.ok(pathRisk(p, true), p); }
   for (const p of ['~', '~/Documents/a.txt', '~/Downloads', '~/environment.md']) assert.equal(pathRisk(p, true), null, p);
 });
@@ -69,7 +69,7 @@ test('stopping mid-step, then asking again', async () => {
   const x = await agentWith('balanced'); x.a.send(JSON.stringify([[cmd]])); await new Promise(d => x.a.on('change', () => x.a.approval && d())); x.a.stop(); assert.equal(x.a.said, 'Stopped.');
   await x.go([[pc({ call_id: 'c9' })]]); assert.equal(x.a.error, ''); assert.deepEqual(x.ran, []); x.m.close();
 });
-test('old screenshots are blanked', () => { const a = new Agent({}); for (let i = 0; i < 45; i++) a.history.push({ type: 'computer_call_output', call_id: '' + i, output: { image_url: 'x' } }); a.prune(); assert.equal(a.history.filter(i => i.output.image_url !== BLANK).length, 8); });
+test('old screenshots are blanked', () => { const a = new Agent({}); for (let i = 0; i < 45; i++) a.history.push({ type: 'computer_call_output', call_id: '' + i, output: { image_url: 'x' } }); a.prune(); assert.equal(a.history.filter(i => i.output.image_url !== BLANK).length, 4); });
 test('a wrong key is explained', async () => { const x = await agentWith('full', { key: 'nope' }); await x.go([[]]); assert.match(x.a.error, /rejected the API key/); x.m.close(); });
 
 const { Wiggle, Push } = require('../src/wiggle'), { Live } = require('../src/live');

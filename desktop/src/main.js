@@ -1,15 +1,17 @@
 'use strict';
 const { app, BrowserWindow, Tray, Menu, globalShortcut, ipcMain, screen, dialog, safeStorage, shell, session, nativeImage, powerSaveBlocker, utilityProcess } = require('electron');
-const path = require('path'), { pathToFileURL } = require('url');
+const path = require('path'), fs = require('fs'), { pathToFileURL } = require('url');
 const { Agent } = require('./agent'), { Live, MODELS: VOICE_MODELS, VOICES } = require('./live'), { Computer } = require('./computer'), { Store, Memory } = require('./store');
 const { LEVELS, FULL_WARNING } = require('./security'), { MODELS, check } = require('./openai');
 const input = require('./input'), { Wake } = require('./wake'), { Buddy } = require('./buddy'), commands = require('./shell');
 
 const testing = !app.isPackaged && process.argv.includes('--selftest');
-if (testing) { app.commandLine.appendSwitch('use-fake-device-for-media-stream'); if (process.env.FREEFALL_MIC) app.commandLine.appendSwitch('use-file-for-fake-audio-capture', process.env.FREEFALL_MIC); }
-if (testing) app.setPath('userData', path.join(app.getPath('temp'), 'freefall-selftest-' + process.pid));
-const API = testing ? process.env.FREEFALL_API : 'https://api.openai.com/v1';
-const WS = testing ? process.env.FREEFALL_WS : 'wss://api.openai.com/v1/realtime';
+if (testing) { app.commandLine.appendSwitch('use-fake-device-for-media-stream'); if (process.env.MIDAIR_MIC) app.commandLine.appendSwitch('use-file-for-fake-audio-capture', process.env.MIDAIR_MIC); }
+// Settings saved when the app was called Freefall move over once.
+if (!testing) { const now = app.getPath('userData'), old = path.join(app.getPath('appData'), 'Freefall'); if (!fs.existsSync(now) && fs.existsSync(old)) try { fs.renameSync(old, now); } catch {} }
+if (testing) app.setPath('userData', path.join(app.getPath('temp'), 'midair-selftest-' + process.pid));
+const API = testing ? process.env.MIDAIR_API : 'https://api.openai.com/v1';
+const WS = testing ? process.env.MIDAIR_WS : 'wss://api.openai.com/v1/realtime';
 const OPEN = 'Control+Alt+Space', TALK = 'Control+Alt+J';
 const UI = path.join(__dirname, 'ui'), ICON = path.join(__dirname, '..', 'assets', 'icon.png');
 const WAKE = app.isPackaged ? path.join(process.resourcesPath, 'wake') : path.join(__dirname, '..', 'wake');
@@ -62,7 +64,7 @@ function send(text) { if (!agent.busy) computer.chooseDisplay(); agent.send(text
 
 function showSettings() {
   if (settingsWin) { settingsWin.show(); settingsWin.focus(); return; }
-  settingsWin = windowFor('settings.html', { width: 620, height: 720, title: 'Freefall' });
+  settingsWin = windowFor('settings.html', { width: 620, height: 720, title: 'Midair' });
   settingsWin.once('ready-to-show', () => settingsWin.show());
   settingsWin.on('closed', () => settingsWin = null);
 }
@@ -79,11 +81,11 @@ async function setLevel(l) {
 function refreshTray() {
   if (!tray) return;
   tray.setContextMenu(Menu.buildFromTemplate([
-    { label: 'Open Freefall', accelerator: OPEN, click: () => showPanel(true) },
+    { label: 'Open Midair', accelerator: OPEN, click: () => showPanel(true) },
     { label: live.state === 'off' ? 'Start Talking' : 'Stop Talking', accelerator: TALK, click: () => talk() },
     { label: 'Stop Everything', click: stopAll }, { type: 'separator' },
     { label: 'Security: ' + LEVELS[store.data.level].name, submenu: Object.entries(LEVELS).map(([id, l]) => ({ label: l.name, type: 'radio', checked: store.data.level === id, click: () => setLevel(id).then(refreshTray) })) },
-    { label: 'Settings…', click: showSettings }, { type: 'separator' }, { label: 'Quit Freefall', click: () => app.quit() },
+    { label: 'Settings…', click: showSettings }, { type: 'separator' }, { label: 'Quit Midair', click: () => app.quit() },
   ]));
 }
 const state = () => ({ listen: listening(), phase: agent.phase, said: agent.said, error: agent.error || live.problem, approval: agent.approval, cost: agent.cost, live: live.state, heard: live.heard, saying: live.saying, speaking: live.speaking, hasKey: !!store.key, level: LEVELS[store.data.level].name, wayland: !computer.available });
@@ -124,25 +126,25 @@ const orders = {
 
 app.whenReady().then(async () => {
   store = new Store(app.getPath('userData'), safeStorage); memory = new Memory(app.getPath('userData'));
-  // Only Freefall's own pages get the microphone; nothing gets anything else.
+  // Only Midair's own pages get the microphone; nothing gets anything else.
   session.defaultSession.setPermissionRequestHandler((wc, p, cb, d) => cb(p === 'media' && wc === panel?.webContents && !(d.mediaTypes || []).includes('video')));
   session.defaultSession.setPermissionCheckHandler((wc, p) => p === 'media' && wc === panel?.webContents);
   ipcMain.handle('ask', (e, what, ...a) => ours(e.senderFrame) && Object.hasOwn(questions, what) ? questions[what](...a) : null);
   ipcMain.on('tell', (e, what, ...a) => { if (ours(e.senderFrame) && Object.hasOwn(orders, what)) orders[what](...a); });
 
-  panel = windowFor('panel.html', { width: 440, height: 130, frame: false, resizable: false, maximizable: false, fullscreenable: false, skipTaskbar: true, alwaysOnTop: true, title: 'Freefall', backgroundColor: '#1d1d20' });
+  panel = windowFor('panel.html', { width: 440, height: 130, frame: false, resizable: false, maximizable: false, fullscreenable: false, skipTaskbar: true, alwaysOnTop: true, title: 'Midair', backgroundColor: '#1d1d20' });
   panel.setAlwaysOnTop(true, 'pop-up-menu'); panel.setContentProtection(true);   // on Windows this keeps it out of screenshots
   panel.on('close', e => { if (!quitting) { e.preventDefault(); panel.hide(); } });
-  overlayWin = windowFor('overlay.html', { frame: false, transparent: true, hasShadow: false, focusable: false, skipTaskbar: true, resizable: false, alwaysOnTop: true, title: 'Freefall drawing' });
+  overlayWin = windowFor('overlay.html', { frame: false, transparent: true, hasShadow: false, focusable: false, skipTaskbar: true, resizable: false, alwaysOnTop: true, title: 'Midair drawing' });
   overlayWin.setIgnoreMouseEvents(true); overlayWin.setContentProtection(true);
 
-  buddyWin = windowFor('buddy.html', { width: 260, height: 132, frame: false, transparent: true, hasShadow: false, focusable: false, skipTaskbar: true, resizable: false, alwaysOnTop: true, title: 'Freefall buddy' });
+  buddyWin = windowFor('buddy.html', { width: 260, height: 132, frame: false, transparent: true, hasShadow: false, focusable: false, skipTaskbar: true, resizable: false, alwaysOnTop: true, title: 'Midair buddy' });
   buddyWin.setIgnoreMouseEvents(true); buddyWin.setContentProtection(true);
 
   let backend = null; try { backend = input.open(); } catch (e) { console.error(e.message); }
   computer = new Computer({ input: backend, overlay, panel: () => panel });
   agent = new Agent({ settings: () => ({ ...store.data, key: store.key, base: API }), computer, memory, shell: commands, trash: p => shell.trashItem(p) });
-  wake = new Wake((f, a) => utilityProcess.fork(f, a, { serviceName: 'Freefall listener' }), WAKE);
+  wake = new Wake((f, a) => utilityProcess.fork(f, a, { serviceName: 'Midair listener' }), WAKE);
   buddy = new Buddy({ window: buddyWin, mood, enabled: () => store.data.buddy, wiggleOn: () => store.data.wiggle && computer.available, quiet: () => agent.phase === 'acting', canSee: () => computer.canDraw });
   wake.on('change', push); wake.on('wake', audio => { if (live.state === 'off') talk({ audio, floor: wake.floor }); });
   buddy.on('wiggle', () => { if (live.state === 'off') talk(); else buddy.flash('hello', 1200); });
@@ -166,10 +168,10 @@ app.whenReady().then(async () => {
   setInterval(() => { if ((agent.busy || live.state !== 'off') && computer.escTwice()) stopAll(); }, 40);
 
   if (testing) return require('../test/selftest')({ agent, live, wake, buddy, buddyWin, push, orders, computer, store, memory, panel, overlayWin, showPanel, showSettings, settings: () => settingsWin, windowFor, questions });
-  try { tray = new Tray(nativeImage.createFromPath(ICON).resize({ width: 22, height: 22 })); tray.setToolTip('Freefall'); tray.on('click', () => showPanel(true)); refreshTray(); } catch (e) { console.error('No tray: ' + e.message); }
+  try { tray = new Tray(nativeImage.createFromPath(ICON).resize({ width: 22, height: 22 })); tray.setToolTip('Midair'); tray.on('click', () => showPanel(true)); refreshTray(); } catch (e) { console.error('No tray: ' + e.message); }
   const missed = [[OPEN, toggle], [TALK, () => talk()]].filter(([k, f]) => !globalShortcut.register(k, f));
   if (missed.length) console.error('Shortcuts already in use: ' + missed.map(m => m[0]).join(', '));
-  console.log('Freefall is ready. Screen control: ' + (computer.available ? 'on' : 'off'));
+  console.log('Midair is ready. Screen control: ' + (computer.available ? 'on' : 'off'));
   // The build checks use this: does the listener load in the installed app?
   if (process.argv.includes('--check-wake')) { const w = new Wake(wake.fork, WAKE); w.on('change', () => console.log('Wake word: ' + (w.ready ? 'ready' : 'failed'))); w.set(true); }
   push();

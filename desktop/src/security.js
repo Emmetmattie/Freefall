@@ -7,7 +7,7 @@ const LEVELS = {
   ask: { name: 'Ask Every Time', summary: 'Asks before every click, keystroke, file change and command. Slow, but you see each step first.' },
   locked: { name: 'Super Secure', summary: 'Asks before everything, even reading a file. Turns off commands, web search, and screen sharing in voice chats.' },
 };
-const FULL_WARNING = "Freefall will never check with you first: not before sending, buying, deleting, running commands, or opening files that hold passwords and keys. If it misunderstands you, or a web page tricks it, some of that can't be undone.";
+const FULL_WARNING = "Midair will never check with you first: not before sending, buying, deleting, running commands, or opening files that hold passwords and keys. If it misunderstands you, or a web page tricks it, some of that can't be undone.";
 
 /** Absolute, ~ or home-relative. */
 function resolvePath(p) {
@@ -32,7 +32,7 @@ const SECRET = [
   /\/appdata\/.*\/(chrome|edge|chromium|brave-browser|vivaldi)\/user data(\/|$)/, /\/appdata\/.*\/(mozilla|thunderbird|opera software|1password|bitwarden|signal|discord|slack)(\/|$)/,
   /\/microsoft\/(credentials|protect|vault|crypto|outlook|systemcertificates)(\/|$)/, /\/windows\/system32\/config(\/|$)/,
   /\/etc\/(shadow|gshadow|sudoers)/, /\/proc\//,
-  /\/(appdata\/roaming|\.config)\/freefall(\/|$)/,
+  /\/(appdata\/roaming|\.config)\/midair(\/|$)/,
   /\/(\.env(\..*)?|\.netrc|_netrc|\.npmrc|\.pypirc|\.git-credentials|credentials(\.json)?|id_(rsa|dsa|ecdsa|ed25519)|consolehost_history\.txt|\.bash_history|\.zsh_history|[^/]*\.(pem|p12|pfx|key|kdbx|ppk|rdp))$/,
 ];
 const STARTUP = [

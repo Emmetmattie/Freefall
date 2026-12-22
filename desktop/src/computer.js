@@ -19,7 +19,7 @@ class Computer {
     return s.thumbnail;
   }
   async screenshot() {
-    await sleep(250);
+    const left = 250 - (Date.now() - (this.acted || 0)); if (left > 0) await sleep(left);   // only after an action
     this.expected = null; this.moved = 0;
     const img = await this.grab(MAX_WIDTH), { width } = img.getSize();
     this.scale = this.display.bounds.width / width;   // screen points per picture pixel
@@ -37,7 +37,7 @@ class Computer {
     for (let i = 1; i <= 8; i++) { const t = i / 8, e = t * t * (3 - 2 * t); this.input.move(at.x + (to.x - at.x) * e, at.y + (to.y - at.y) * e); await sleep(10); }
     this.expected = p; await sleep(15);
   }
-  /** True once the user has moved the pointer away from where Freefall left it. */
+  /** True once the user has moved the pointer away from where Midair left it. */
   takenOver() {
     if (!this.expected) return false;
     const c = screen.getCursorScreenPoint();
@@ -62,7 +62,8 @@ class Computer {
   }
   giveBackKeyboard() { const w = this.panel(); if (w?.isFocused()) { w.hide(); w.showInactive(); return sleep(120); } }
 
-  async perform(a) {
+  async perform(a) { try { return await this.act(a); } finally { this.acted = Date.now(); } }
+  async act(a) {
     const [mods, keys] = split(a.keys), i = this.input;
     switch (a.type) {
       case 'click': case 'double_click': {

@@ -1,6 +1,6 @@
 'use strict';
 // The Mac version's face: a black box that springs out of the top edge of the screen.
-const F = window.freefall, c = document.getElementById('c'), g = c.getContext('2d'), W = 180, H = 108, TAU = Math.PI * 2;
+const F = window.midair, c = document.getElementById('c'), g = c.getContext('2d'), W = 180, H = 108, TAU = Math.PI * 2;
 const still = matchMedia('(prefers-reduced-motion: reduce)');
 let s = { mood: 'idle', shown: false, limit: null }, level = { out: 0, mic: 0 }, drop = 0, speed = 0, face = 0, mouth = 0, from = null, running = false, last = 0;
 const FACE = {

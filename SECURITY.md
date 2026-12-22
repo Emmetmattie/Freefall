@@ -21,6 +21,6 @@ Please use GitHub's private "Report a vulnerability" button on the Security tab,
 - **Balanced doesn't ask before clicks.** Asking before sending or buying by clicking depends on the AI following its instructions. Ask Every Time doesn't rely on that.
 - **The voice lock isn't a password.** A good recording could fool it.
 - **Texting trusts your iMessage account.** Anyone with your unlocked phone can use it and answer approvals.
-- **Programs already running as you** can change Freefall's settings or use its Fusion folder. It can't defend against those.
+- **Programs already running as you** can change Midair's settings or use its Fusion folder. It can't defend against those.
 - **Connected services** you add as a command are programs running on your Mac with your access.
 - **Shared builds aren't notarized** by Apple.

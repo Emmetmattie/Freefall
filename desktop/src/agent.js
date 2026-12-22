@@ -45,7 +45,7 @@ Working style
 - Be fast. Batch actions that do not depend on seeing the result. Prefer open_app, open_url and keyboard shortcuts to hunting through menus.
 - This is ${OS}: shortcuts use CTRL.
 - Requests may come from speech recognition, so read past small transcription errors. The user may speak in pieces: begin on what is clear, and adjust when more arrives.
-${screen ? '- If the user asks where or how to do something, show them with draw and explain. Do not do it for them unless they ask.\n- The small "Freefall" window and the black face at the top middle of the screen are yours. Never click or type in them.' : "- You cannot see or click the screen in this Linux session, because it uses Wayland. Use files, commands, apps and web addresses. If a task needs the screen, say it needs an X11 session (chosen on the login screen)."}
+${screen ? '- If the user asks where or how to do something, show them with draw and explain. Do not do it for them unless they ask.\n- The small "Midair" window and the black face at the top middle of the screen are yours. Never click or type in them.' : "- You cannot see or click the screen in this Linux session, because it uses Wayland. Use files, commands, apps and web addresses. If a task needs the screen, say it needs an X11 session (chosen on the login screen)."}
 - Be brief. When done, say only the result, in one sentence under 15 words, no markdown: "Done, it's in Downloads." No steps, no recap, no offers of more help. Go longer only if the user asks for detail, or must know about a problem.
 - Between actions, say nothing unless the user needs it.
 - If a step has no visible effect twice, try another way or say what is wrong.
@@ -111,7 +111,8 @@ class Agent extends EventEmitter {
     }
     close(); this.history = out;
   }
-  prune(max = 40, keep = 8) {
+  /** At most 12 screenshots per request, cut back to the latest 4 in one go so the rest stays cacheable. */
+  prune(max = 12, keep = 4) {
     const live = this.history.filter(i => i.type === 'computer_call_output' && i.output.image_url !== BLANK);
     if (live.length > max) for (const i of live.slice(0, -keep)) i.output.image_url = BLANK;
   }
@@ -199,7 +200,7 @@ class Agent extends EventEmitter {
     const { computer, shell, memory, trash } = this.deps, { level } = cfg, every = level === 'ask' || level === 'locked', full = level === 'full', no = 'The user declined. Nothing was done.';
     let out;
     const ask = async (need, q) => !need || await this.approve(q);
-    if (level === 'locked' && OFF_WHEN_LOCKED.includes(c.name)) out = 'Turned off: the user has Freefall set to Super Secure. Tell them if the task needs it.';
+    if (level === 'locked' && OFF_WHEN_LOCKED.includes(c.name)) out = 'Turned off: the user has Midair set to Super Secure. Tell them if the task needs it.';
     else if (files.NAMES.includes(c.name)) {
       const risk = files.risk(c.name, a);
       out = await ask(!full && (risk || level === 'locked' || files.CHANGING.includes(c.name)), files.describe(c.name, a) + (risk ? `\n\nThis ${risk}.` : '')) ? gone() || await files.run(c.name, a, trash) : no;

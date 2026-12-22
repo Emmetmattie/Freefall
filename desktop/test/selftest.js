@@ -19,7 +19,7 @@ module.exports = async ({ agent, live, wake, buddy, buddyWin, push, orders, comp
   const fn = (name, a) => ({ type: 'function_call', name, call_id: 'f' + Math.random().toString(36).slice(2), arguments: JSON.stringify(a) });
   const outputs = () => agent.history.filter(i => i.type === 'function_call_output').map(i => i.output);
   fs.mkdirSync(OUT, { recursive: true });
-  const folder = fs.mkdtempSync(path.join(os.homedir(), 'freefall-test-'));
+  const folder = fs.mkdtempSync(path.join(os.homedir(), 'midair-test-'));
   try {
     ok('screen control is available', computer.available);
     showSettings(); const t0 = Date.now(); ok('the window opens', await until(() => settings().isVisible())); console.log('INFO  opened after', Date.now() - t0, 'ms'); await sleep(1500);
@@ -84,7 +84,7 @@ module.exports = async ({ agent, live, wake, buddy, buddyWin, push, orders, comp
     for (let i = 0; i < 2; i++) { computer.input.key('ESC', true); await sleep(90); computer.input.key('ESC', false); await sleep(90); }
     ok('Esc twice stops it', await until(() => agent.phase === 'idle' && agent.said === 'Stopped.', 3000), [agent.phase, agent.said]);
 
-    const server = async () => (await fetch(process.env.FREEFALL_LOG)).json();
+    const server = async () => (await fetch(process.env.MIDAIR_LOG)).json();
     agent.reset(); await panel.webContents.executeJavaScript(`document.getElementById('talk').click()`);
     ok('voice chat connects', await until(() => live.state === 'on'), [live.state, live.problem]);
     const heard = async p => until(async () => (await server()).heard.find(p), 10000);
@@ -107,7 +107,7 @@ module.exports = async ({ agent, live, wake, buddy, buddyWin, push, orders, comp
     for (let y = 300; y >= 0; y -= 12) { point(mid, y); await sleep(20); } point(mid, 0);
     ok('pushing him up ends the chat', await until(() => live.state === 'off', 2000), live.state); ok('and he goes away', await until(() => !buddyWin.isVisible(), 4000));
 
-    if (process.env.FREEFALL_MIC) {
+    if (process.env.MIDAIR_MIC) {
       const before = (await server()).heard.filter(e => e.type === 'session.update').length;
       ok('it does not listen until told to', !wake.proc); orders.done(true); panel.hide();
       ok('the listener starts', await until(() => wake.ready, 15000), wake.problem);

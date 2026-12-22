@@ -1,5 +1,5 @@
 'use strict';
-const $ = id => document.getElementById(id), F = window.freefall;
+const $ = id => document.getElementById(id), F = window.midair;
 let s = {}, loud = 0, tap = null, ctx = null, mic = null, playing = [], at = 0, current = null;
 
 function show(n) {

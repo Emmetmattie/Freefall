@@ -3,6 +3,11 @@ const BLANK = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAw
 const MODELS = {
   'gpt-6.1-terra': { name: 'GPT-6.1 Terra (fast, cheapest)', in: 1, cached: 0.05, out: 5 },
   'gpt-6.2-sol': { name: 'GPT-6.2 Sol (smarter, about 2x the price)', in: 2, cached: 0.1, out: 10 },
+  'gpt-6.3-astra': { name: 'GPT-6.3 Astra (smartest, about 8x the price)', in: 8, cached: 0.8, out: 40 },
+  'gpt-6-luna': { name: 'GPT-6 Luna (quickest, cheapest, less careful)', in: 0.1, cached: 0.01, out: 0.5 },
+  'gpt-5.6-sol': { name: 'GPT-5.6 Sol', in: 5, cached: 0.5, out: 30 },
+  'gpt-5.6-terra': { name: 'GPT-5.6 Terra', in: 2, cached: 0.2, out: 12 },
+  'gpt-5.6-luna': { name: 'GPT-5.6 Luna', in: 0.2, cached: 0.02, out: 1.2 },
 };
 function cost(model, u) {
   const p = MODELS[model] || MODELS['gpt-6.1-terra'], cached = u?.input_tokens_details?.cached_tokens || 0, wrote = u?.input_tokens_details?.cache_write_tokens || 0;

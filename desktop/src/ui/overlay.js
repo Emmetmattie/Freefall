@@ -1,5 +1,5 @@
 'use strict';
-const F = window.freefall, svg = document.getElementById('svg'), card = document.getElementById('card'), NS = 'http://www.w3.org/2000/svg';
+const F = window.midair, svg = document.getElementById('svg'), card = document.getElementById('card'), NS = 'http://www.w3.org/2000/svg';
 const COLORS = { red: '#ff453a', yellow: '#ffd60a', green: '#30d158', blue: '#0a84ff', white: '#ffffff' };
 let fade = null;
 function el(name, a, c) { const e = document.createElementNS(NS, name); for (const k in a) e.setAttribute(k, a[k]); if (c) { e.setAttribute('stroke', c); e.setAttribute('fill', 'none'); } svg.append(e); return e; }

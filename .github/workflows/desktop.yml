@@ -41,31 +41,31 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          Start-Process dist\Freefall-Windows-Setup.exe -ArgumentList '/S' -Wait
-          $exe = "$env:LOCALAPPDATA\Programs\Freefall\Freefall.exe"
+          Start-Process dist\Midair-Windows-Setup.exe -ArgumentList '/S' -Wait
+          $exe = "$env:LOCALAPPDATA\Programs\Midair\Midair.exe"
           if (!(Test-Path $exe)) { Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Depth 1; throw 'Not installed' }
           $p = Start-Process $exe -ArgumentList '--check-wake' -PassThru -RedirectStandardOutput out.log -RedirectStandardError err.log
           Start-Sleep 12; Get-Content out.log, err.log
           if ($p.HasExited) { throw 'It closed' }
-          if (!(Get-Process Freefall | Where-Object MainWindowTitle -like 'Freefall*')) { throw 'No window' }
+          if (!(Get-Process Midair | Where-Object MainWindowTitle -like 'Midair*')) { throw 'No window' }
           if (!(Select-String -Quiet 'Screen control: on' out.log)) { throw 'No screen control' }
           if (!(Select-String -Quiet 'Wake word: ready' out.log)) { throw 'No wake word' }
-          Stop-Process -Name Freefall -Force
+          Stop-Process -Name Midair -Force
       - name: Install and open it, Linux
         if: runner.os == 'Linux'
         run: |
-          sudo apt-get install -y ./dist/Freefall-Linux.deb
+          sudo apt-get install -y ./dist/Midair-Linux.deb
           cat > /tmp/open.sh <<'S'
           openbox & sleep 1
           "$@" > /tmp/out.log 2>&1 & sleep 12
-          cat /tmp/out.log; xdotool search --onlyvisible --name '^Freefall' || exit 1
+          cat /tmp/out.log; xdotool search --onlyvisible --name '^Midair' || exit 1
           grep -q 'Screen control: on' /tmp/out.log || exit 1
           grep -q 'Wake word: ready' /tmp/out.log || exit 1
           S
-          XDG_SESSION_TYPE=x11 xvfb-run -a -s "-screen 0 1280x800x24" bash /tmp/open.sh /opt/Freefall/freefall --ozone-platform=x11 --check-wake
-          pkill -x freefall || true; sleep 2
-          chmod +x dist/Freefall-Linux.AppImage
-          APPIMAGE_EXTRACT_AND_RUN=1 XDG_SESSION_TYPE=x11 xvfb-run -a -s "-screen 0 1280x800x24" bash /tmp/open.sh ./dist/Freefall-Linux.AppImage --no-sandbox --check-wake
+          XDG_SESSION_TYPE=x11 xvfb-run -a -s "-screen 0 1280x800x24" bash /tmp/open.sh /opt/Midair/midair --ozone-platform=x11 --check-wake
+          pkill -x midair || true; sleep 2
+          chmod +x dist/Midair-Linux.AppImage
+          APPIMAGE_EXTRACT_AND_RUN=1 XDG_SESSION_TYPE=x11 xvfb-run -a -s "-screen 0 1280x800x24" bash /tmp/open.sh ./dist/Midair-Linux.AppImage --no-sandbox --check-wake
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with: { name: 'shots-${{ matrix.os }}', path: desktop/shots, if-no-files-found: ignore }
@@ -73,9 +73,9 @@ jobs:
         with:
           name: files-${{ matrix.os }}
           path: |
-            desktop/dist/Freefall-Windows-Setup.exe
-            desktop/dist/Freefall-Linux.deb
-            desktop/dist/Freefall-Linux.AppImage
+            desktop/dist/Midair-Windows-Setup.exe
+            desktop/dist/Midair-Linux.deb
+            desktop/dist/Midair-Linux.AppImage
   jarvis:
     runs-on: ubuntu-24.04
     timeout-minutes: 20

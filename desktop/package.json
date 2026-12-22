@@ -1,11 +1,11 @@
 {
-  "name": "freefall",
-  "productName": "Freefall",
+  "name": "midair",
+  "productName": "Midair",
   "version": "1.2.0",
   "description": "An AI that uses your computer for you. Bring your own API key.",
   "license": "MIT",
-  "homepage": "https://github.com/Emmetmattie/Freefall",
-  "author": { "name": "The Freefall contributors", "email": "333615505+Emmetmattie@users.noreply.github.com" },
+  "homepage": "https://github.com/Emmetmattie/Midair",
+  "author": { "name": "The Midair contributors", "email": "333615505+Emmetmattie@users.noreply.github.com" },
   "main": "src/main.js",
   "scripts": {
     "start": "electron .",
@@ -21,9 +21,9 @@
     "asarUnpack": ["node_modules/koffi/**", "node_modules/sherpa-onnx-*/**"],
     "extraResources": [{ "from": "wake", "to": "wake", "filter": ["*.onnx", "*.txt"] }],
     "win": { "target": [{ "target": "nsis", "arch": ["x64"] }], "icon": "assets/icon.png" },
-    "nsis": { "oneClick": true, "perMachine": false, "artifactName": "Freefall-Windows-Setup.${ext}" },
+    "nsis": { "oneClick": true, "perMachine": false, "artifactName": "Midair-Windows-Setup.${ext}" },
     "linux": { "target": [{ "target": "deb", "arch": ["x64"] }, { "target": "AppImage", "arch": ["x64"] }], "category": "Utility", "icon": "assets/icon.png", "executableArgs": ["--ozone-platform=x11"] },
-    "deb": { "artifactName": "Freefall-Linux.${ext}", "depends": ["libgtk-3-0", "libnotify4", "libnss3", "libxss1", "libxtst6", "xdg-utils", "libatspi2.0-0", "libuuid1", "libsecret-1-0"] },
-    "appImage": { "artifactName": "Freefall-Linux.${ext}" }
+    "deb": { "artifactName": "Midair-Linux.${ext}", "depends": ["libgtk-3-0", "libnotify4", "libnss3", "libxss1", "libxtst6", "xdg-utils", "libatspi2.0-0", "libuuid1", "libsecret-1-0"] },
+    "appImage": { "artifactName": "Midair-Linux.${ext}" }
   }
 }
