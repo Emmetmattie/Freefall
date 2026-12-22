@@ -182,6 +182,7 @@ enum Hotkey {
             .debounce(for: .seconds(0.7), scheduler: DispatchQueue.main)
             .sink { [weak self] on, key, idle in
                 guard let self else { return }
+                self.wake.expectsRequest = !self.store.hasOpenAIKey
                 if on, key, idle { Task { await self.wake.start() } } else { self.wake.stop() }
             }.store(in: &watch)
         live.onTask = { [weak self] in self?.send($0) }
@@ -518,9 +519,19 @@ enum Hotkey {
     var spokenRequest = false
     private var finishedAt = Date.distantPast
     private let speaker = AVSpeechSynthesizer()
+    /// The most natural English voice installed: Premium or Enhanced first (British if there is
+    /// one, then Siri's), never the old robotic ones.
+    static var bestVoice: AVSpeechSynthesisVoice? {
+        let en = AVSpeechSynthesisVoice.speechVoices().filter { $0.language.hasPrefix("en") }
+        func rank(_ v: AVSpeechSynthesisVoice) -> (Int, Int, Int) {
+            (v.quality.rawValue, v.language == "en-GB" ? 1 : 0, v.identifier.contains("siri") ? 1 : 0)
+        }
+        return en.max { rank($0) < rank($1) } ?? AVSpeechSynthesisVoice(language: "en-GB")
+    }
     func say(_ text: String) {
         let u = AVSpeechUtterance(string: text)
-        u.voice = AVSpeechSynthesisVoice.speechVoices().filter { $0.language == "en-GB" }.max { $0.quality.rawValue < $1.quality.rawValue } ?? AVSpeechSynthesisVoice(language: "en-GB")
+        u.voice = Self.bestVoice
+        u.rate = 0.53
         speaker.stopSpeaking(at: .immediate); speaker.speak(u)
     }
     private var doubts: [Date] = []

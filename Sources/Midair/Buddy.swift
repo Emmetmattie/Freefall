@@ -173,9 +173,8 @@ enum Mood: Equatable { case hello, idle, listening, thinking, talking, working, 
             let target = CGPoint(x: m.x - tipX, y: m.y - sz.height + OrbView.tip.y)
             if anchor != .topLeading { anchor = .topLeading }
             if pos == .zero || hypot(target.x - pos.x, target.y - pos.y) > 1200 { pos = target }
-            pos.x += (target.x - pos.x) * 0.6
-            pos.y += (target.y - pos.y) * 0.6
-            w.setFrameOrigin(pos)
+            pos = target   // exactly on the pointer, no trailing
+            if w.frame.origin != pos { w.setFrameOrigin(pos) }
             return
         }
         if style == .cloud {   // centred on the pointer, trailing it a little
@@ -204,8 +203,19 @@ enum Mood: Equatable { case hello, idle, listening, thinking, talking, working, 
         w.setFrameOrigin(pos)
     }
 
+    private var moveMonitor: Any?
+    /// Moves the orb the instant the pointer moves, not on the next timer tick.
+    private func watchPointer(_ on: Bool) {
+        if on, moveMonitor == nil, style == .orb {
+            moveMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged, .rightMouseDragged]) { [weak self] _ in
+                MainActor.assumeIsolated { if self?.style == .orb, self?.shown == true { self?.follow() } }
+            }
+        } else if !on, let m = moveMonitor { NSEvent.removeMonitor(m); moveMonitor = nil }
+    }
+
     func show() {
         guard enabled, !shown else { return }
+        watchPointer(true)
         let w = window ?? makeWindow()
         pos = .zero
         follow()
@@ -226,6 +236,7 @@ enum Mood: Equatable { case hello, idle, listening, thinking, talking, working, 
     func hide() {
         guard shown else { return }
         shown = false
+        watchPointer(false)
         quietSince = nil
         if style == .notch { return }   // spring() tucks it back in, then orders the window out
         schedule(fast: false)

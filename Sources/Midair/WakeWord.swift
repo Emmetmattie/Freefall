@@ -58,6 +58,9 @@ enum WakeLog {
     private var wanted = false
     /// Set by listenForRequest: everything said is the request, no name needed.
     private var requestMode = false
+    /// No voice chat follows the name (no OpenAI key), so the request has to be heard in full here:
+    /// wait for it to start, and for a real pause before sending.
+    var expectsRequest = false
     private var requestTimeout: Task<Void, Never>?
 
     func start(useMic: Bool = true, keepProblem: Bool = false) async {
@@ -155,12 +158,16 @@ enum WakeLog {
                 if !named { named = true; namedAt = Date(); WakeLog.write("heard the name"); onHeardName() }
                 pause?.cancel()
                 pause = Task { [weak self] in
-                    try? await Task.sleep(for: .milliseconds(WakePhrase.pauseMS(text, requestMode: self?.requestMode == true)))
+                    try? await Task.sleep(for: .milliseconds(WakePhrase.pauseMS(text, requestMode: self?.requestMode == true, full: self?.expectsRequest == true)))
                     if !Task.isCancelled { self?.wake(g) }
                 }
             }
         }
         guard ended else { return }
+        if named, expectsRequest, !requestMode, (WakePhrase.match(transcript) ?? "").isEmpty {
+            // The recognizer stopped after just the name: keep listening for what comes next.
+            pause?.cancel(); requestMode = true; awaitingRequest = true; listen(); return
+        }
         if named { wake(g); return }
         generation += 1
         let next = generation
