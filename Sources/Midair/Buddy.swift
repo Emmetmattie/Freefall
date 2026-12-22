@@ -3,7 +3,7 @@ import AppKit
 
 /// notch: a Siri-style blob that drops out of the notch. cloud: a glowing cloud around the pointer,
 /// like Skydive. cartoon: the little yellow guy beside it.
-enum BuddyStyle: String, CaseIterable { case orb, notch, cloud, cartoon }
+enum BuddyStyle: String, CaseIterable { case notch, cloud, cartoon }
 
 /// Where the notch is (or, on a screen without one, where it would be), in screen coordinates.
 enum Notch {
@@ -36,21 +36,12 @@ enum Mood: Equatable { case hello, idle, listening, thinking, talking, working, 
     var voiceLevel: () -> Float = { 0 }
     /// How loud the user is right now (RMS), so the cloud breathes with their voice.
     var micLevel: () -> Float = { 0 }
-    /// Text for the orb's bubble: your words as you say them, then what Midair is doing.
-    var bubble: () -> String = { "" }
-    @Published private(set) var bubbleText = ""
-    /// What Midair is doing, shown in a pill beside the notch so it doesn't cover your work.
-    var status: () -> String = { "" }
-    private let pill = NotchPill()
-    /// The orb sits left of the pointer near the screen's right edge, with its bubble on the left.
-    @Published private(set) var orbFlip = false
     @Published var style: BuddyStyle = .notch {
         didSet { window?.setContentSize(size); pos = .zero; drop = 0; dropSpeed = 0 }
     }
     var size: CGSize {
         switch style {
         case .notch: CGSize(width: 420, height: 230)
-        case .orb: CGSize(width: OrbView.width, height: OrbView.height)
         case .cloud: CGSize(width: 120, height: 120)
         case .cartoon: Self.size
         }
@@ -104,10 +95,8 @@ enum Mood: Equatable { case hello, idle, listening, thinking, talking, working, 
             if let q = quietSince { if now.timeIntervalSince(q) > 4 { hide() } } else { quietSince = now }
         }
         if style == .notch { spring() }
-        pill.update(style == .orb ? status() : "", mood: mood)
         guard shown || (style == .notch && drop > 0.01) else { return }
         follow()
-        if style == .orb { let b = bubble(); if b != bubbleText { bubbleText = b } }
         let target: CGFloat = mood == .talking ? CGFloat(min(1, voiceLevel() * 7))
             : mood == .listening ? CGFloat(min(1, micLevel() * 9)) : 0
         let next = mouth + (target - mouth) * 0.45
@@ -166,17 +155,6 @@ enum Mood: Equatable { case hello, idle, listening, thinking, talking, working, 
         let m = NSEvent.mouseLocation
         let f = (NSScreen.screens.first { NSMouseInRect(m, $0.frame, false) } ?? NSScreen.main)?.visibleFrame ?? .zero
         let sz = size
-        if style == .orb {   // the drop's tip sits on the pointer's tip and rides with it
-            let flip = m.x + sz.width - OrbView.tip.x > f.maxX
-            if flip != orbFlip { orbFlip = flip }
-            let tipX = flip ? sz.width - OrbView.tip.x : OrbView.tip.x
-            let target = CGPoint(x: m.x - tipX, y: m.y - sz.height + OrbView.tip.y)
-            if anchor != .topLeading { anchor = .topLeading }
-            if pos == .zero || hypot(target.x - pos.x, target.y - pos.y) > 1200 { pos = target }
-            pos = target   // exactly on the pointer, no trailing
-            if w.frame.origin != pos { w.setFrameOrigin(pos) }
-            return
-        }
         if style == .cloud {   // centred on the pointer, trailing it a little
             let target = CGPoint(x: m.x - sz.width / 2, y: m.y - sz.height / 2)
             if anchor != .center { anchor = .center }
@@ -203,19 +181,8 @@ enum Mood: Equatable { case hello, idle, listening, thinking, talking, working, 
         w.setFrameOrigin(pos)
     }
 
-    private var moveMonitor: Any?
-    /// Moves the orb the instant the pointer moves, not on the next timer tick.
-    private func watchPointer(_ on: Bool) {
-        if on, moveMonitor == nil, style == .orb {
-            moveMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged, .rightMouseDragged]) { [weak self] _ in
-                MainActor.assumeIsolated { if self?.style == .orb, self?.shown == true { self?.follow() } }
-            }
-        } else if !on, let m = moveMonitor { NSEvent.removeMonitor(m); moveMonitor = nil }
-    }
-
     func show() {
         guard enabled, !shown else { return }
-        watchPointer(true)
         let w = window ?? makeWindow()
         pos = .zero
         follow()
@@ -236,7 +203,6 @@ enum Mood: Equatable { case hello, idle, listening, thinking, talking, working, 
     func hide() {
         guard shown else { return }
         shown = false
-        watchPointer(false)
         quietSince = nil
         if style == .notch { return }   // spring() tucks it back in, then orders the window out
         schedule(fast: false)
@@ -273,12 +239,11 @@ private struct BuddyView: View {
             case .notch: NotchFace(mood: buddy.mood, t: t, level: buddy.mouth, drop: reduceMotion ? (buddy.shown ? 1 : 0) : buddy.drop,
                                    face: reduceMotion ? (buddy.shown ? 1 : 0) : buddy.face, notch: buddy.notch)
             case .cloud: CloudView(mood: buddy.mood, t: t, level: buddy.mouth)
-            case .orb: OrbView(mood: buddy.mood, t: t, level: buddy.mouth, text: buddy.bubbleText, flip: buddy.orbFlip)
             case .cartoon: Figure(mood: buddy.mood, t: t, mouth: buddy.mouth, tilt: reduceMotion ? 0 : buddy.tilt)
             }
         }
         .frame(width: buddy.size.width, height: buddy.size.height)
-        .scaleEffect(buddy.style == .notch || buddy.shown ? 1 : 0.05, anchor: buddy.style == .orb ? UnitPoint(x: (buddy.orbFlip ? OrbView.width - OrbView.tip.x : OrbView.tip.x) / OrbView.width, y: OrbView.tip.y / OrbView.height) : buddy.anchor)   // pops out of the cursor
+        .scaleEffect(buddy.style == .notch || buddy.shown ? 1 : 0.05, anchor: buddy.anchor)   // pops out of the cursor
         .opacity(buddy.style == .notch || buddy.shown ? 1 : 0)
         .animation(.spring(response: 0.38, dampingFraction: 0.55), value: buddy.shown)
     }
@@ -763,136 +728,3 @@ extension Buddy {
     }
 }
 #endif
-
-/// A glowing teardrop whose tip sits on the pointer, with a bubble beside it showing what you
-/// say as you say it, then what Midair is doing.
-struct OrbView: View {
-    let mood: Mood, t: Double, level: CGFloat, text: String, flip: Bool
-    static let width: CGFloat = 340, height: CGFloat = 150
-    /// Where the pointer's tip goes, from the window's top-left (top-right when flipped).
-    static let tip = CGPoint(x: 6, y: 6)
-    private static let body = CGPoint(x: 26, y: 26), radius: CGFloat = 14
-
-    private var color: Color { Self.color(mood) }
-    static func color(_ mood: Mood) -> Color {
-        switch mood {
-        case .idle:      return Color(red: 0.3, green: 0.55, blue: 1)
-        case .hello:     return Color(red: 0.4, green: 0.65, blue: 1)
-        case .listening: return Color(red: 0.15, green: 0.8, blue: 1)
-        case .thinking:  return Color(red: 0.6, green: 0.45, blue: 1)
-        case .talking:   return Color(red: 0.3, green: 0.6, blue: 1)
-        case .working:   return Color(red: 0.2, green: 0.5, blue: 1)
-        case .happy:     return Color(red: 0.25, green: 0.85, blue: 0.55)
-        case .confused:  return Color(red: 1, green: 0.4, blue: 0.35)
-        case .asking:    return Color(red: 1, green: 0.65, blue: 0.2)
-        }
-    }
-
-    var body: some View {
-        let busy = mood == .thinking || mood == .working
-        let breathe = 1 + 0.05 * CGFloat(sin(t * (busy ? 7 : 2.4))) + level * 0.25
-        let c = Self.body, r = Self.radius * breathe
-        ZStack(alignment: .topLeading) {
-            ZStack {
-                Drop(tip: Self.tip, center: c, radius: r)
-                    .fill(color.opacity(0.45)).blur(radius: 9)                       // glow
-                Drop(tip: Self.tip, center: c, radius: r)
-                    .fill(RadialGradient(colors: [.white, color, color.opacity(0.85)],
-                                         center: UnitPoint(x: (c.x - r * 0.35) / Self.width, y: (c.y - r * 0.35) / Self.height),
-                                         startRadius: 1, endRadius: r * 1.6))
-                Drop(tip: Self.tip, center: c, radius: r).stroke(.white.opacity(0.7), lineWidth: 1)
-                if busy {   // a spark circling inside while it works
-                    let a = t * 5
-                    Circle().fill(.white.opacity(0.9)).frame(width: 4, height: 4)
-                        .position(x: c.x + cos(a) * r * 0.55, y: c.y + sin(a) * r * 0.55)
-                }
-            }
-            .frame(width: Self.width, height: Self.height, alignment: .topLeading)
-            if !text.isEmpty {
-                Text(text)
-                    .font(.system(size: 13, weight: .medium)).foregroundStyle(.white)
-                    .lineLimit(3).truncationMode(.head)
-                    .padding(.horizontal, 11).padding(.vertical, 7)
-                    .background(RoundedRectangle(cornerRadius: 13, style: .continuous).fill(.black.opacity(0.78)))
-                    .overlay(RoundedRectangle(cornerRadius: 13, style: .continuous).stroke(color.opacity(0.6), lineWidth: 1))
-                    .scaleEffect(x: flip ? -1 : 1)          // undo the flip so text reads normally
-                    .frame(width: Self.width - (c.x + Self.radius + 10), alignment: .leading)   // hugs the drop either way
-                    .fixedSize(horizontal: false, vertical: true)
-                    .offset(x: c.x + Self.radius + 10, y: c.y - 6)
-                    .transition(.opacity)
-            }
-        }
-        .frame(width: Self.width, height: Self.height, alignment: .topLeading)
-        .scaleEffect(x: flip ? -1 : 1)
-        .animation(.easeOut(duration: 0.15), value: text.isEmpty)
-    }
-
-    /// A circle drawn out to a point: the drop's tip.
-    struct Drop: Shape {
-        let tip: CGPoint, center: CGPoint, radius: CGFloat
-        func path(in _: CGRect) -> Path {
-            let dx = tip.x - center.x, dy = tip.y - center.y, d = max(hypot(dx, dy), radius + 1)
-            let toTip = atan2(dy, dx), spread = acos(radius / d)
-            var p = Path()
-            p.move(to: tip)
-            let start = toTip + spread, end = toTip - spread + 2 * .pi
-            for i in 0...40 {
-                let a = start + (end - start) * Double(i) / 40
-                p.addLine(to: CGPoint(x: center.x + cos(a) * radius, y: center.y + sin(a) * radius))
-            }
-            p.closeSubpath()
-            return p
-        }
-    }
-}
-
-/// A slim black pill right of the notch (or the menu bar's middle) with a pulsing dot and a line of
-/// status, so you can see Midair working without anything over your screen.
-@MainActor final class NotchPill {
-    final class Model: ObservableObject { @Published var text = ""; @Published var mood = Mood.idle }
-    private let model = Model()
-    private var window: NSPanel?
-
-    func update(_ text: String, mood: Mood) {
-        if text.isEmpty { if window?.isVisible == true { window?.orderOut(nil) }; return }
-        if model.text != text { model.text = text }
-        if model.mood != mood { model.mood = mood }
-        guard let s = Notch.screen else { return }
-        let n = Notch.rect(on: s), h = n.height
-        let w = min(340, max(90, (text as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 12, weight: .medium)]).width + 40))
-        let win = window ?? make()
-        let frame = CGRect(x: n.maxX, y: s.frame.maxY - h, width: w, height: h)
-        if win.frame != frame { win.setFrame(frame, display: true) }
-        if !win.isVisible { win.orderFrontRegardless() }
-    }
-
-    private func make() -> NSPanel {
-        let w = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        w.isOpaque = false; w.backgroundColor = .clear; w.hasShadow = false; w.ignoresMouseEvents = true
-        w.level = .screenSaver
-        w.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
-        w.contentView = NSHostingView(rootView: PillView(model: model))
-        window = w
-        return w
-    }
-
-    private struct PillView: View {
-        @ObservedObject var model: Model
-        var body: some View {
-            TimelineView(.animation(minimumInterval: 1.0 / 30)) { ctx in
-                let t = ctx.date.timeIntervalSinceReferenceDate
-                HStack(spacing: 7) {
-                    Circle().fill(OrbView.color(model.mood)).frame(width: 8, height: 8)
-                        .shadow(color: OrbView.color(model.mood), radius: 4)
-                        .scaleEffect(1 + 0.25 * CGFloat(sin(t * 6)))
-                    Text(model.text).font(.system(size: 12, weight: .medium)).foregroundStyle(.white)
-                        .lineLimit(1).truncationMode(.head)
-                    Spacer(minLength: 0)
-                }
-                .padding(.leading, 10).padding(.trailing, 12)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(UnevenRoundedRectangle(bottomTrailingRadius: 12, topTrailingRadius: 0, style: .continuous).fill(.black))
-            }
-        }
-    }
-}

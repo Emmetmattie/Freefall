@@ -23,7 +23,6 @@ public struct Reply {
     public var output: [HItem]
     public var usage: Usage
     public var servedFast: Bool
-    var uploadBytes: Int = 0
 }
 
 public struct APIError: LocalizedError {
@@ -54,15 +53,14 @@ open class HTTPClient {
     public var retryDelay: Double = 1
     public init(session: URLSession = .shared) { self.session = session }
 
-    func post(_ url: URL, key: String, body: JSON, provider: String) async throws -> (URLSession.AsyncBytes, Int) {
+    func post(_ url: URL, key: String, body: JSON, provider: String) async throws -> URLSession.AsyncBytes {
         var r = URLRequest(url: url)
         r.httpMethod = "POST"
         r.timeoutInterval = 180
         if !key.isEmpty { r.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization") }
         r.setValue("application/json", forHTTPHeaderField: "Content-Type")
         var b = body; b["stream"] = true
-        let payload = try JSONSerialization.data(withJSONObject: b, options: [.withoutEscapingSlashes])
-        r.httpBody = payload
+        r.httpBody = try JSONSerialization.data(withJSONObject: b)
         let (bytes, resp) = try await session.bytes(for: r)
         let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
         if code != 200 {
@@ -70,7 +68,7 @@ open class HTTPClient {
             for try await byte in bytes { data.append(byte) }
             throw APIError(status: code, message: Self.message(data), provider: provider)
         }
-        return (bytes, payload.count)
+        return bytes
     }
 
     func retrying(_ provider: String, _ once: () async throws -> Reply) async throws -> Reply {
@@ -108,7 +106,7 @@ public final class OpenAIClient: HTTPClient {
     }
 
     private func once(_ base: URL, _ key: String, _ provider: String, _ body: JSON, _ onText: @escaping (String) -> Void) async throws -> Reply {
-        let (bytes, uploadBytes) = try await post(base.appendingPathComponent("responses"), key: key, body: body, provider: provider)
+        let bytes = try await post(base.appendingPathComponent("responses"), key: key, body: body, provider: provider)
         var text = ""
         for try await line in bytes.lines where line.hasPrefix("data:") {
             guard let ev = jsonObject(String(line.dropFirst(5).trimmingCharacters(in: .whitespaces))) else { continue }
@@ -119,7 +117,7 @@ public final class OpenAIClient: HTTPClient {
                 let o = ev["response"] as? JSON ?? [:]
                 return Reply(output: Self.parse(o["output"] as? [JSON] ?? []),
                              usage: Usage(responses: o["usage"] as? JSON),
-                             servedFast: o["service_tier"] as? String == "priority", uploadBytes: uploadBytes)
+                             servedFast: o["service_tier"] as? String == "priority")
             case "response.failed", "response.incomplete":
                 let o = ev["response"] as? JSON
                 let m = (o?["error"] as? JSON)?["message"] as? String ?? (o?["incomplete_details"] as? JSON)?["reason"] as? String
@@ -171,7 +169,7 @@ public final class ChatClient: HTTPClient {
     private func once(_ base: URL, _ key: String, _ provider: String, _ body: JSON, _ onText: @escaping (String) -> Void) async throws -> Reply {
         var b = body
         b["stream_options"] = ["include_usage": true]
-        let (bytes, uploadBytes) = try await post(base.appendingPathComponent("chat/completions"), key: key, body: b, provider: provider)
+        let bytes = try await post(base.appendingPathComponent("chat/completions"), key: key, body: b, provider: provider)
         var text = ""
         var calls: [Int: (id: String, name: String, args: String)] = [:]
         var usage: JSON?
@@ -210,6 +208,6 @@ public final class ChatClient: HTTPClient {
                 out.append(.functionCall(id: id, name: c.name, arguments: c.args.isEmpty ? "{}" : c.args))
             }
         }
-        return Reply(output: out, usage: Usage(chat: usage), servedFast: false, uploadBytes: uploadBytes)
+        return Reply(output: out, usage: Usage(chat: usage), servedFast: false)
     }
 }

@@ -125,15 +125,11 @@ enum Hotkey {
         }
         Task.detached { [connections] in await connections.connectAll() }
         agent.onFinished = { [weak self] text in
-            self?.buddy.flash(.happy, for: 2.5); self?.finishedAt = Date()
+            self?.buddy.flash(.happy, for: 2.5)
             self?.live.tell("The Mac agent finished and reports: \(text)")
             self?.textBack(text.isEmpty ? "Done." : text)
-            if let self, self.spokenRequest, !self.store.hasOpenAIKey { self.say(text.isEmpty ? "Done." : text) }
-            self?.spokenRequest = false
         }
         buddy.state = { [weak self] in self?.buddyState() ?? (.idle, false) }
-        buddy.bubble = { [weak self] in self?.bubbleText() ?? "" }
-        buddy.status = { [weak self] in self?.statusText() ?? "" }
         agent.timing = { WakeLog.write($0, file: "agent.log") }
         agent.rebuildSelf = { [weak self] in await self?.rebuildMyself() ?? "Failed: Midair is shutting down." }
         buddy.voiceLevel = { [weak self] in self?.audio.outputLevel ?? 0 }
@@ -169,20 +165,13 @@ enum Hotkey {
         wake.onWake = { [weak self] rest in
             guard let self else { return }
             reveal()
-            if self.store.hasOpenAIKey { Task { await self.startLive(firstWords: rest) }; return }
-            // Voice chat is OpenAI-only; with another provider, what was said after the name is the request.
-            self.buddy.flash(.hello, for: 1.6)
-            let t = rest.trimmingCharacters(in: .whitespacesAndNewlines)
-            if t.isEmpty { self.show() } else { self.spokenRequest = true; self.send(t) }
-            // No conversation starts, so nothing else turns listening back on.
-            Task { try? await Task.sleep(for: .milliseconds(600)); await self.wake.start() }
+            Task { await self.startLive(firstWords: rest) }
         }
         // Listen for the name whenever no conversation is on. The delay lets one mic session close before the next opens.
-        Publishers.CombineLatest3(store.$wakeWord, store.$hasKey, live.$state.map { $0 == .off }.removeDuplicates())
+        Publishers.CombineLatest3(store.$wakeWord, store.$hasOpenAIKey, live.$state.map { $0 == .off }.removeDuplicates())
             .debounce(for: .seconds(0.7), scheduler: DispatchQueue.main)
             .sink { [weak self] on, key, idle in
                 guard let self else { return }
-                self.wake.expectsRequest = !self.store.hasOpenAIKey
                 if on, key, idle { Task { await self.wake.start() } } else { self.wake.stop() }
             }.store(in: &watch)
         live.onTask = { [weak self] in self?.send($0) }
@@ -444,7 +433,7 @@ enum Hotkey {
 
     private var listeningSummary: String {
         if live.state != .off { return "In a conversation" }
-        if !store.hasKey { return "Not listening: add a key" }
+        if !store.hasOpenAIKey { return "Not listening: add an OpenAI key" }
         if !store.wakeWord { return "Not listening for “Jarvis”" }
         if wake.listening { return "Listening for “Jarvis”" }
         if let p = wake.problem { return "Not listening: " + p }
@@ -515,25 +504,6 @@ enum Hotkey {
     }
 
     private var ownerGate = OwnerGate()
-    /// The last request was spoken, so the answer is read out (when there's no OpenAI voice chat).
-    var spokenRequest = false
-    private var finishedAt = Date.distantPast
-    private let speaker = AVSpeechSynthesizer()
-    /// The most natural English voice installed: Premium or Enhanced first (British if there is
-    /// one, then Siri's), never the old robotic ones.
-    static var bestVoice: AVSpeechSynthesisVoice? {
-        let en = AVSpeechSynthesisVoice.speechVoices().filter { $0.language.hasPrefix("en") }
-        func rank(_ v: AVSpeechSynthesisVoice) -> (Int, Int, Int) {
-            (v.quality.rawValue, v.language == "en-GB" ? 1 : 0, v.identifier.contains("siri") ? 1 : 0)
-        }
-        return en.max { rank($0) < rank($1) } ?? AVSpeechSynthesisVoice(language: "en-GB")
-    }
-    func say(_ text: String) {
-        let u = AVSpeechUtterance(string: text)
-        u.voice = Self.bestVoice
-        u.rate = 0.53
-        speaker.stopSpeaking(at: .immediate); speaker.speak(u)
-    }
     private var doubts: [Date] = []
     /// Being ignored without a word is baffling, so say why the second time.
     private func doubted() {
@@ -711,26 +681,8 @@ enum Hotkey {
     }
 
     /// What the buddy should look like, and whether there is anything going on.
-    /// The orb's bubble at the pointer: only your words while you speak.
-    private func bubbleText() -> String {
-        if !wake.heardLive.isEmpty { return wake.heardLive }
-        return wake.awaitingRequest ? "Listening… say “stop” to send" : ""
-    }
-
-    /// The pill beside the notch: what it's doing.
-    private func statusText() -> String {
-        if agent.approval != nil { return "Needs your OK" }
-        let said = agent.said.trimmingCharacters(in: .whitespacesAndNewlines)
-        switch agent.phase {
-        case .thinking: return said.isEmpty ? "Thinking…" : said
-        case .acting: return said.isEmpty ? "Working…" : said
-        case .idle: return Date().timeIntervalSince(finishedAt) < 4 ? said : ""
-        }
-    }
-
     private func buddyState() -> (mood: Mood, busy: Bool) {
         if agent.approval != nil { return (.asking, true) }
-        if wake.awaitingRequest || !wake.heardLive.isEmpty { return (.listening, true) }
         if live.state == .connecting { return (.thinking, true) }
         if live.state == .on {
             if live.userSpeaking { return (.listening, true) }
@@ -747,7 +699,7 @@ enum Hotkey {
 
     /// Restarts the wake word if it should be on but is not (after sleep or a lost mic).
     private func keepListening() {
-        guard store.wakeWord, store.hasKey, live.state == .off, !wake.listening, wake.problem == nil else { return }
+        guard store.wakeWord, store.hasOpenAIKey, live.state == .off, !wake.listening, wake.problem == nil else { return }
         Task { await wake.start() }
     }
 
@@ -774,7 +726,6 @@ enum Hotkey {
         m.addItem(item("Show Typing Bar", #selector(menuToggleTypingBar), on: store.typingBar))
         m.addItem(item("Show Buddy at Cursor", #selector(menuToggleBuddy), on: store.buddy))
         let styles = NSMenu()
-        styles.addItem(item("Teardrop Orb", #selector(menuPickBuddyStyle), on: store.buddyStyle == "orb", tag: 3))
         styles.addItem(item("Notch Blob", #selector(menuPickBuddyStyle), on: store.buddyStyle == "notch", tag: 2))
         styles.addItem(item("Glowing Cloud", #selector(menuPickBuddyStyle), on: store.buddyStyle == "cloud", tag: 0))
         styles.addItem(item("Cartoon Guy", #selector(menuPickBuddyStyle), on: store.buddyStyle == "cartoon", tag: 1))
@@ -817,7 +768,7 @@ enum Hotkey {
             if a.runModal() == .alertSecondButtonReturn { store.security = .full }
     }
     @objc private func menuToggleBuddy() { store.buddy.toggle() }
-    @objc private func menuPickBuddyStyle(_ i: NSMenuItem) { store.buddyStyle = ["cloud", "cartoon", "notch", "orb"][i.tag] }
+    @objc private func menuPickBuddyStyle(_ i: NSMenuItem) { store.buddyStyle = ["cloud", "cartoon", "notch"][i.tag] }
     @objc private func menuPickVoice(_ i: NSMenuItem) { store.voice = Store.voices[i.tag] }
     @objc private func menuPickVoiceModel(_ i: NSMenuItem) { store.voiceModel = VoiceModel.all[i.tag].id }
     @objc private func menuToggleLogin() {
@@ -873,9 +824,8 @@ enum Hotkey {
         glow.play()
         buddy.flash(.hello, for: 1.6)
         guard let key = store.openAIKey, !key.isEmpty else {
-            // Without OpenAI there's no voice chat: listen on the Mac for one request instead.
-            live.problem = nil; spokenRequest = true
-            await wake.listenForRequest(); return
+            live.problem = "Live voice needs an OpenAI key. Add the OpenAI provider in Settings (voice is OpenAI-only)."
+            show(); showSettings(); return
         }
         guard await AVCaptureDevice.requestAccess(for: .audio) else {
             live.problem = "Live conversation needs the microphone. Turn Midair on in System Settings > Privacy & Security > Microphone."

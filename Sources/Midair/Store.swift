@@ -32,7 +32,7 @@ enum Keychain {
 
 enum ActionSpeed: String, CaseIterable {
     case deliberate = "Deliberate", balanced = "Balanced", fast = "Fast"
-    var glide: Double { switch self { case .deliberate: 0.35; case .balanced: 0.12; case .fast: 0.08 } }
+    var glide: Double { switch self { case .deliberate: 0.35; case .balanced: 0.12; case .fast: 0 } }
     var gap: Double { switch self { case .deliberate: 0.25; case .balanced: 0.06; case .fast: 0.02 } }
     var settle: Double { switch self { case .deliberate: 0.6; case .balanced: 0.3; case .fast: 0.12 } }
 }
@@ -71,7 +71,7 @@ final class Store: ObservableObject {
     static let voices = ["cedar", "marin", "alloy", "ash", "ballad", "coral", "echo", "sage", "shimmer", "verse"]
 
     init() {
-        d.register(defaults: ["effort": "low", "speed": "Fast", "voiceModel": "gpt-realtime-2.1-mini", "voice": "cedar", "wakeWord": true, "buddy": true, "typingBar": true, "webSearch": true, "buddyStyle": "orb", "butler": true, "watchScreen": true, "pauseEvery": 1.0])
+        d.register(defaults: ["effort": "low", "speed": "Balanced", "voiceModel": "gpt-realtime-2.1-mini", "voice": "cedar", "wakeWord": true, "buddy": true, "typingBar": true, "webSearch": true, "buddyStyle": "notch", "butler": true, "watchScreen": true, "pauseEvery": 1.0])
         effort = d.string(forKey: "effort")!
         fast = d.bool(forKey: "fast")
         speed = ActionSpeed(rawValue: d.string(forKey: "speed")!) ?? .balanced
@@ -102,11 +102,7 @@ final class Store: ObservableObject {
         var configs: [Provider] = []
         if let data = d.data(forKey: "providers"), let saved = try? JSONDecoder().decode([Provider].self, from: data) {
             // A known provider's key only ever goes to that provider's own address.
-            configs = saved.map { var p = $0; if let t = ProviderCatalog.template(p.id) { p.base = t.base }
-                if let next = ProviderCatalog.retired[p.model], let t = ProviderCatalog.template(p.id), t.model == next {
-                    p.model = next; p.inputUSD = t.inputUSD; p.cachedUSD = t.cachedUSD; p.outputUSD = t.outputUSD
-                }
-                return p }
+            configs = saved.map { var p = $0; if let t = ProviderCatalog.template(p.id) { p.base = t.base }; return p }
         } else {
             configs = ProviderCatalog.defaults
         }

@@ -118,17 +118,6 @@ final class MockAPI: URLProtocol {
         XCTAssertEqual(calls, h.filter { ($0["type"] as? String ?? "").hasSuffix("_output") }.count)
     }
 
-    func testUploadSizeUsesStreamedPayload() async throws {
-        let c = URLSessionConfiguration.ephemeral
-        c.protocolClasses = [MockAPI.self]
-        let client = OpenAIClient(session: URLSession(configuration: c))
-        MockAPI.steps = [.say("OK")]
-        let body = ["input": "data:image/jpeg;base64,////"]
-        let reply = try await client.respond(base: URL(string: "https://example.invalid")!, key: "test", provider: "test", body: body, onText: { _ in })
-        XCTAssertEqual(reply.uploadBytes, #"{"input":"data:image/jpeg;base64,////","stream":true}"#.utf8.count)
-        XCTAssertEqual(MockAPI.bodies.first?.json["input"] as? String, body["input"])
-    }
-
     func testActsThenFinishes() async {
         MockAPI.steps = [.act([click, ["type": "type", "text": "hi"]]), .say("Done")]
         agent.send("do it")
@@ -435,21 +424,5 @@ final class MockAPI: URLProtocol {
         XCTAssertEqual(msgs[3]["role"] as? String, "tool")
         XCTAssertEqual(msgs[4]["role"] as? String, "user")        // the screenshot
         XCTAssertEqual(msgs[5]["role"] as? String, "assistant")
-    }
-}
-
-final class WakeTimingTests: XCTestCase {
-    func testPause() {
-        XCTAssertEqual(WakePhrase.pauseMS("Jarvis, open Safari", requestMode: false), 800)          // a voice chat hears the rest
-        XCTAssertEqual(WakePhrase.pauseMS("Jarvis", requestMode: false, full: true), 4000)        // waiting for the request to start
-        XCTAssertEqual(WakePhrase.pauseMS("Jarvis, open Safari", requestMode: false, full: true), 1500)
-        XCTAssertEqual(WakePhrase.pauseMS("Jarvis, open Safari and", requestMode: false, full: true), 2500)
-        XCTAssertEqual(WakePhrase.pauseMS("Open Safari", requestMode: true), 1500)
-        XCTAssertEqual(WakePhrase.pauseMS("", requestMode: true), 4000)
-        XCTAssertEqual(WakePhrase.beforeStop("open Safari and find the weather. Stop."), "open Safari and find the weather")
-        XCTAssertEqual(WakePhrase.beforeStop("open Safari stop recording"), "open Safari")
-        XCTAssertEqual(WakePhrase.beforeStop("Stop"), "")
-        XCTAssertNil(WakePhrase.beforeStop("open the bus stop map please"))
-        XCTAssertNil(WakePhrase.beforeStop("open Safari"))
     }
 }
