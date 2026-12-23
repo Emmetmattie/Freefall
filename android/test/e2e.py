@@ -18,7 +18,7 @@ def find(screen, words, kind=""):
     for l in screen.split("\n"):
         m = re.match(r"(-?\d+),(-?\d+) ([^:]*): (.*)", l)
         if m and re.search(words, m[4], re.I) and kind in m[3]: return {"x": int(m[1]), "y": int(m[2])}
-def call(name, **a): return {"id": f"c{step[0]}{name}", "type": "function", "function": {"name": name, "arguments": json.dumps(a)}}
+def call(name, /, **a): return {"id": f"c{step[0]}{name}", "type": "function", "function": {"name": name, "arguments": json.dumps(a)}}
 
 def model(body):
     """What the pretend model does next, given what the app sent."""
