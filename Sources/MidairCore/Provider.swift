@@ -58,15 +58,17 @@ public enum ProviderCatalog {
         Provider(id: "groq", name: "Groq", base: "https://api.groq.com/openai/v1", model: "meta-llama/llama-4-scout-17b-16e-instruct",
                  backend: .chat, signup: "https://console.groq.com/keys",
                  note: "Free and very fast. Vision model, but less precise at clicking."),
-        Provider(id: "openrouter", name: "OpenRouter", base: "https://openrouter.ai/api/v1", model: "google/gemini-2.0-flash-exp:free",
-                 backend: .chat, signup: "https://openrouter.ai/keys",
-                 note: "One key, many free models. Pick any \":free\" vision model."),
+        Provider(id: "openrouter", name: "OpenRouter", base: "https://openrouter.ai/api/v1", model: "openai/gpt-6.1-terra",
+                 backend: .chat, inputUSD: 1, cachedUSD: 0.1, outputUSD: 5, signup: "https://openrouter.ai/keys",
+                 note: "One key for many models. Any model that takes images works; free ones come and go. The cost meter assumes GPT-6.1 Terra's price."),
         Provider(id: "ollama", name: "Ollama (on this Mac)", base: ollamaBase, model: "llama3.2-vision",
                  backend: .chat, signup: "https://ollama.com/download",
                  note: "Runs a model locally. No key, no cost, fully private, but needs a capable vision model and a strong Mac."),
     ]
 
     public static func template(_ id: String) -> Provider? { templates.first { $0.id == id } }
+    /// Models a provider has since withdrawn, and what to use instead.
+    public static let retired = ["google/gemini-2.0-flash-exp:free": "openai/gpt-6.1-terra"]
     public static var defaults: [Provider] { [template("openai")!] }
 }
 

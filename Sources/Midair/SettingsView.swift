@@ -39,7 +39,7 @@ struct SettingsView: View {
             }
             Section("Security") { SecurityPicker(store: store) }
             Section("Behaviour") {
-                Picker("Thinking (OpenAI)", selection: $store.effort) {
+                Picker("Thinking", selection: $store.effort) {
                     Text("None (fastest)").tag("none"); Text("Low").tag("low"); Text("Medium").tag("medium"); Text("High").tag("high")
                 }
                 Toggle("Fast mode on OpenAI (2x the price)", isOn: $store.fast)
@@ -49,7 +49,7 @@ struct SettingsView: View {
                 Picker("Action speed", selection: $store.speed) { ForEach(ActionSpeed.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
                 Toggle("Show the buddy at the cursor", isOn: $store.buddy)
                 Picker("Buddy style", selection: $store.buddyStyle) {
-                    Text("Notch blob").tag("notch"); Text("Glowing cloud").tag("cloud"); Text("Cartoon guy").tag("cartoon")
+                    Text("Orange cloud").tag("cloud"); Text("Notch blob").tag("notch"); Text("Cartoon guy").tag("cartoon")
                 }
                 Toggle("Show the typing bar when Midair starts or wakes", isOn: $store.typingBar)
                 Text("Off: it stays out of the way and comes up only for approvals and problems. Your shortcut still opens it to type.")
@@ -95,6 +95,7 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
+        .tint(Bloom.accent)
         .frame(width: 560, height: 680)
         .onAppear(perform: refresh)
         .onReceive(tick) { _ in refresh() }
@@ -133,7 +134,7 @@ struct ProviderRow: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
                 Text(provider.name).font(.headline)
-                if isFirst { tag("Default", .accentColor) } else { tag("backup", .secondary) }
+                if isFirst { tag("Default", Bloom.accent) } else { tag("backup", .secondary) }
                 if provider.free { tag("free", .green) }
                 if !provider.isOpenAIComputerUse { tag("basic clicking", .orange) }
                 Spacer()
@@ -302,7 +303,7 @@ struct VoiceSection: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(n > 0 ? "Read this out loud (\(n) of \(AppModel.enrollLines.count + 4)):" : "Listening:").font(.caption).foregroundStyle(.secondary)
                     Text(line).font(.title3.weight(.medium))
-                    HStack(spacing: 6) { PulseDot(color: .red, active: true); Text("Recording").font(.caption) }
+                    HStack(spacing: 6) { Circle().fill(.red).frame(width: 9, height: 9); Text("Recording").font(.caption) }
                 }
             case .working: ProgressView().controlSize(.small)
             case .done(let t): Text(t).foregroundStyle(.green)

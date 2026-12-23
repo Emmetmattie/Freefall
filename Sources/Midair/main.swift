@@ -125,11 +125,13 @@ enum Hotkey {
         }
         Task.detached { [connections] in await connections.connectAll() }
         agent.onFinished = { [weak self] text in
-            self?.buddy.flash(.happy, for: 2.5)
+            self?.buddy.flash(.happy, for: 2.5); self?.finishedAt = Date()
             self?.live.tell("The Mac agent finished and reports: \(text)")
             self?.textBack(text.isEmpty ? "Done." : text)
         }
         buddy.state = { [weak self] in self?.buddyState() ?? (.idle, false) }
+        buddy.bubble = { [weak self] in self?.bubbleText() ?? "" }
+        buddy.status = { [weak self] in self?.statusText() ?? "" }
         agent.timing = { WakeLog.write($0, file: "agent.log") }
         agent.rebuildSelf = { [weak self] in await self?.rebuildMyself() ?? "Failed: Midair is shutting down." }
         buddy.voiceLevel = { [weak self] in self?.audio.outputLevel ?? 0 }
@@ -274,6 +276,14 @@ enum Hotkey {
                 }
             }
             // --welcome dir: draw every page of the welcome window to pictures.
+            // --panel file: the typing panel, drawn to a picture.
+            if let f = arg("--panel"), let v = panel.contentView {
+                show(); try? await Task.sleep(for: .seconds(1.5))
+                if let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) {
+                    v.cacheDisplay(in: v.bounds, to: rep)
+                    try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: f))
+                }
+            }
             if let dir = arg("--welcome") {
                 for p in 0..<WelcomeView.pages {
                     showWelcome(page: p)
@@ -681,6 +691,30 @@ enum Hotkey {
     }
 
     /// What the buddy should look like, and whether there is anything going on.
+    private var finishedAt = Date.distantPast
+    /// The bubble at the pointer: the conversation only, never over your work while it clicks.
+    private func bubbleText() -> String {
+        switch live.state {
+        case .off: return ""
+        case .connecting: return "Connecting…"
+        case .on: break
+        }
+        if audio.isSpeaking, !live.saying.isEmpty { return live.saying }
+        if live.userSpeaking { return live.heard.isEmpty ? "Listening…" : live.heard }
+        if agent.phase != .idle { return "" }
+        return live.heard.isEmpty ? "Listening…" : live.heard
+    }
+    /// The pill beside the notch: what it's doing.
+    private func statusText() -> String {
+        if agent.approval != nil { return "Needs your OK" }
+        let said = agent.said.trimmingCharacters(in: .whitespacesAndNewlines)
+        switch agent.phase {
+        case .thinking: return said.isEmpty ? "Thinking…" : said
+        case .acting: return said.isEmpty ? "Working…" : said
+        case .idle: return Date().timeIntervalSince(finishedAt) < 4 ? said : ""
+        }
+    }
+
     private func buddyState() -> (mood: Mood, busy: Bool) {
         if agent.approval != nil { return (.asking, true) }
         if live.state == .connecting { return (.thinking, true) }
@@ -727,7 +761,7 @@ enum Hotkey {
         m.addItem(item("Show Buddy at Cursor", #selector(menuToggleBuddy), on: store.buddy))
         let styles = NSMenu()
         styles.addItem(item("Notch Blob", #selector(menuPickBuddyStyle), on: store.buddyStyle == "notch", tag: 2))
-        styles.addItem(item("Glowing Cloud", #selector(menuPickBuddyStyle), on: store.buddyStyle == "cloud", tag: 0))
+        styles.addItem(item("Orange Cloud", #selector(menuPickBuddyStyle), on: store.buddyStyle == "cloud", tag: 0))
         styles.addItem(item("Cartoon Guy", #selector(menuPickBuddyStyle), on: store.buddyStyle == "cartoon", tag: 1))
         let styleItem = NSMenuItem(title: "Buddy Style", action: nil, keyEquivalent: ""); styleItem.submenu = styles
         m.addItem(styleItem)

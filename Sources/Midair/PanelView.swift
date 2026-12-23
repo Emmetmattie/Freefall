@@ -27,8 +27,8 @@ struct PanelView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
-                PulseDot(color: color, active: live.state != .off)
-                Text(status).font(.callout.weight(.medium))
+                BloomMark(active: live.state != .off || agent.phase != .idle).frame(width: 30, height: 30)
+                Text(status).font(.system(.callout, design: .rounded).weight(.semibold))
                 Spacer()
                 if agent.phase != .idle, !agent.providerName.isEmpty {
                     Text(agent.providerName).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
@@ -74,7 +74,7 @@ struct PanelView: View {
             HStack(spacing: 8) {
                 Button { app.toggleVoice() } label: {
                     Image(systemName: live.state == .off ? "waveform" : "waveform.circle.fill").frame(width: 18)
-                        .foregroundStyle(live.state == .off ? Color.secondary : .red)
+                        .foregroundStyle(live.state == .off ? Color.secondary : Bloom.accent)
                 }
                 .buttonStyle(.plain).help(live.state == .off ? "Start live conversation (⌘D)" : "End live conversation (⌘D)")
                 .accessibilityLabel(live.state == .off ? "Start live conversation" : "End live conversation")
@@ -86,13 +86,13 @@ struct PanelView: View {
                         .help("Or press Esc twice")
                 }
             }
-            .padding(.horizontal, 10).padding(.vertical, 8)
-            .background(.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 9))
+            .padding(.horizontal, 14).padding(.vertical, 10)
+            .background(.primary.opacity(0.06), in: Capsule())
         }
         .padding(14)
         .frame(width: 400)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
-        .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(.primary.opacity(0.12)))
+        .modifier(Glass(radius: 28))
+        .tint(Bloom.accent)
         .fixedSize(horizontal: false, vertical: true)
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { app.resize($0) }
         .onChange(of: app.focusRequest) { focused = true }
@@ -109,9 +109,5 @@ struct PanelView: View {
         case .acting: return "Working"
         case .idle: return live.state == .off ? (wake.listening ? "Say “Jarvis”" : "Ready") : live.state == .connecting ? "Connecting…" : live.userSpeaking ? "Hearing you" : "Listening"
         }
-    }
-    private var color: Color {
-        if agent.approval != nil { return .orange }
-        return agent.phase == .idle ? (live.state == .off ? .secondary : .red) : .green
     }
 }

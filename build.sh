@@ -10,7 +10,7 @@ FLAGS=(-c release); APP=build/Midair.app
 swift build $FLAGS --product Midair
 rm -rf "$APP"; mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$(swift build $FLAGS --show-bin-path)/Midair" "$APP/Contents/MacOS/"
-[[ -f build/Midair.icns ]] || { swift Tools/icon.swift build/Midair.iconset && iconutil -c icns build/Midair.iconset -o build/Midair.icns; }
+[[ -f build/Midair.icns ]] || { swiftc -parse-as-library Tools/icon.swift Sources/Midair/Bloom.swift -o build/icon && build/icon build/Midair.iconset && iconutil -c icns build/Midair.iconset -o build/Midair.icns; }
 cp build/Midair.icns "$APP/Contents/Resources/"
 cat > "$APP/Contents/Info.plist" <<'P'
 <?xml version="1.0" encoding="UTF-8"?>

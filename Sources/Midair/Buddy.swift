@@ -36,13 +36,21 @@ enum Mood: Equatable { case hello, idle, listening, thinking, talking, working, 
     var voiceLevel: () -> Float = { 0 }
     /// How loud the user is right now (RMS), so the cloud breathes with their voice.
     var micLevel: () -> Float = { 0 }
+    /// Text for the cloud's bubble: your words as you say them, then the answer.
+    var bubble: () -> String = { "" }
+    @Published private(set) var bubbleText = ""
+    /// Near the screen's right edge the bubble goes on the left.
+    @Published private(set) var flip = false
+    /// What it's doing, in a pill beside the notch so it doesn't cover your work.
+    var status: () -> String = { "" }
+    private let pill = NotchPill()
     @Published var style: BuddyStyle = .notch {
         didSet { window?.setContentSize(size); pos = .zero; drop = 0; dropSpeed = 0 }
     }
     var size: CGSize {
         switch style {
         case .notch: CGSize(width: 420, height: 230)
-        case .cloud: CGSize(width: 120, height: 120)
+        case .cloud: CloudView.size
         case .cartoon: Self.size
         }
     }
@@ -51,7 +59,7 @@ enum Mood: Equatable { case hello, idle, listening, thinking, talking, working, 
     private var dropSpeed: CGFloat = 0
     /// The notch's size, for drawing.
     @Published private(set) var notch = CGSize(width: 190, height: 32)
-    var enabled = true { didSet { if !enabled { hide() } } }
+    var enabled = true { didSet { if !enabled { hide(); pill.update("", mood: .idle) } } }
 
     static let size = CGSize(width: 100, height: 108)
     private var window: NSWindow?
@@ -95,6 +103,8 @@ enum Mood: Equatable { case hello, idle, listening, thinking, talking, working, 
             if let q = quietSince { if now.timeIntervalSince(q) > 4 { hide() } } else { quietSince = now }
         }
         if style == .notch { spring() }
+        pill.update(style == .cloud ? status() : "", mood: mood)
+        if style == .cloud { let b = bubble(); if b != bubbleText { bubbleText = b } }
         guard shown || (style == .notch && drop > 0.01) else { return }
         follow()
         let target: CGFloat = mood == .talking ? CGFloat(min(1, voiceLevel() * 7))
@@ -155,14 +165,14 @@ enum Mood: Equatable { case hello, idle, listening, thinking, talking, working, 
         let m = NSEvent.mouseLocation
         let f = (NSScreen.screens.first { NSMouseInRect(m, $0.frame, false) } ?? NSScreen.main)?.visibleFrame ?? .zero
         let sz = size
-        if style == .cloud {   // centred on the pointer, trailing it a little
-            let target = CGPoint(x: m.x - sz.width / 2, y: m.y - sz.height / 2)
+        if style == .cloud {   // exactly on the pointer, no trailing
+            let c = CloudView.center, n = CloudView.nudge
+            let toRight = m.x - c.x + sz.width > f.maxX
+            if toRight != flip { flip = toRight }
+            pos = CGPoint(x: m.x + n.width - (toRight ? sz.width - c.x : c.x), y: m.y - n.height - (sz.height - c.y))
             if anchor != .center { anchor = .center }
-            if pos == .zero || hypot(target.x - pos.x, target.y - pos.y) > 1200 { pos = target }
-            pos.x += (target.x - pos.x) * 0.5
-            pos.y += (target.y - pos.y) * 0.5
             if tilt != 0 { tilt = 0 }
-            w.setFrameOrigin(pos)
+            if w.frame.origin != pos { w.setFrameOrigin(pos) }
             return
         }
         var right = true, below = true
@@ -181,8 +191,20 @@ enum Mood: Equatable { case hello, idle, listening, thinking, talking, working, 
         w.setFrameOrigin(pos)
     }
 
+    private var moves: [Any] = []
+    /// Moves the cloud the instant the pointer moves, not on the next timer tick.
+    private func watchPointer(_ on: Bool) {
+        moves.forEach(NSEvent.removeMonitor); moves = []
+        guard on else { return }
+        let kinds: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDragged, .rightMouseDragged]
+        let go = { [weak self] in MainActor.assumeIsolated { if let self, self.style == .cloud, self.shown { self.follow() } } }
+        if let g = NSEvent.addGlobalMonitorForEvents(matching: kinds, handler: { _ in go() }) { moves.append(g) }
+        if let l = NSEvent.addLocalMonitorForEvents(matching: kinds, handler: { go(); return $0 }) { moves.append(l) }
+    }
+
     func show() {
         guard enabled, !shown else { return }
+        watchPointer(true)
         let w = window ?? makeWindow()
         pos = .zero
         follow()
@@ -203,6 +225,7 @@ enum Mood: Equatable { case hello, idle, listening, thinking, talking, working, 
     func hide() {
         guard shown else { return }
         shown = false
+        watchPointer(false)
         quietSince = nil
         if style == .notch { return }   // spring() tucks it back in, then orders the window out
         schedule(fast: false)
@@ -232,18 +255,24 @@ private struct BuddyView: View {
     @ObservedObject var buddy: Buddy
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    private var popFrom: UnitPoint {
+        guard buddy.style == .cloud else { return buddy.anchor }
+        let c = CloudView.center, s = CloudView.size
+        return UnitPoint(x: (buddy.flip ? s.width - c.x : c.x) / s.width, y: c.y / s.height)
+    }
+
     var body: some View {
         TimelineView(.animation(minimumInterval: 1.0 / 60, paused: !buddy.shown)) { ctx in
             let t = reduceMotion ? 0 : ctx.date.timeIntervalSinceReferenceDate
             switch buddy.style {
             case .notch: NotchFace(mood: buddy.mood, t: t, level: buddy.mouth, drop: reduceMotion ? (buddy.shown ? 1 : 0) : buddy.drop,
                                    face: reduceMotion ? (buddy.shown ? 1 : 0) : buddy.face, notch: buddy.notch)
-            case .cloud: CloudView(mood: buddy.mood, t: t, level: buddy.mouth)
+            case .cloud: CloudView(mood: buddy.mood, t: t, level: buddy.mouth, text: buddy.bubbleText, flip: buddy.flip)
             case .cartoon: Figure(mood: buddy.mood, t: t, mouth: buddy.mouth, tilt: reduceMotion ? 0 : buddy.tilt)
             }
         }
         .frame(width: buddy.size.width, height: buddy.size.height)
-        .scaleEffect(buddy.style == .notch || buddy.shown ? 1 : 0.05, anchor: buddy.anchor)   // pops out of the cursor
+        .scaleEffect(buddy.style == .notch || buddy.shown ? 1 : 0.05, anchor: popFrom)   // pops out of the cursor
         .opacity(buddy.style == .notch || buddy.shown ? 1 : 0)
         .animation(.spring(response: 0.38, dampingFraction: 0.55), value: buddy.shown)
     }
@@ -441,93 +470,72 @@ private struct Blob: Shape {
     }
 }
 
-/// A soft glowing cloud that wraps the pointer. No face: mood shows in colour and motion.
-private struct CloudView: View {
-    let mood: Mood, t: Double, level: CGFloat
-    private var moving: Bool { t != 0 }
+/// The orange cloud around the pointer, with a glass bubble beside it for what's being said.
+/// The real pointer sits in its middle. Mood shows in colour and motion.
+struct CloudView: View {
+    let mood: Mood, t: Double, level: CGFloat, text: String, flip: Bool
+    static let size = CGSize(width: 380, height: 170), center = CGPoint(x: 52, y: 60)
+    static let radius: CGFloat = 32
+    /// From the pointer's tip to the middle of its arrow, so the arrow looks centred.
+    static let nudge = CGSize(width: 5, height: 8)
 
-    private struct Look { var core: Color; var spin: Double; var lobeDepth: CGFloat; var swell: CGFloat }
-    private var look: Look {
-        let blue = Color(red: 0.08, green: 0.3, blue: 0.95)
+    private var look: (deep: Color, spin: Double, swell: CGFloat, clear: Double) {
+        let orange = Color(red: 0.93, green: 0.2, blue: 0.02)
         switch mood {
-        case .idle:      return Look(core: blue, spin: 0.35, lobeDepth: 0.07, swell: 0)
-        case .hello:     return Look(core: Color(red: 0.35, green: 0.6, blue: 1), spin: 1.2, lobeDepth: 0.1, swell: 0.12)
-        case .listening: return Look(core: Color(red: 0.1, green: 0.75, blue: 1), spin: 0.6, lobeDepth: 0.08, swell: level * 0.35)
-        case .thinking:  return Look(core: Color(red: 0.5, green: 0.4, blue: 1), spin: 2.2, lobeDepth: 0.1, swell: 0)
-        case .talking:   return Look(core: blue, spin: 0.8, lobeDepth: 0.08, swell: level * 0.3)
-        case .working:   return Look(core: Color(red: 0.15, green: 0.4, blue: 0.95), spin: 3.5, lobeDepth: 0.12, swell: 0)
-        case .happy:     return Look(core: Color(red: 0.2, green: 0.8, blue: 0.5), spin: 1.5, lobeDepth: 0.09, swell: 0.1)
-        case .confused:  return Look(core: Color(red: 1, green: 0.35, blue: 0.3), spin: 0.5, lobeDepth: 0.09, swell: 0)
-        case .asking:    return Look(core: Color(red: 1, green: 0.6, blue: 0.15), spin: 0.7, lobeDepth: 0.09, swell: 0)
+        case .idle:      return (orange, 0.25, 0, 0.45)
+        case .hello:     return (Color(red: 1, green: 0.4, blue: 0.05), 1, 0.12, 0.3)
+        case .listening: return (Color(red: 1, green: 0.42, blue: 0.02), 0.45, level * 0.3, 0.4)
+        case .thinking:  return (Color(red: 0.85, green: 0.12, blue: 0.2), 1.6, 0, 0.35)
+        case .talking:   return (orange, 0.6, level * 0.28, 0.4)
+        case .working:   return (orange, 2.4, 0, 0.5)
+        case .happy:     return (Color(red: 1, green: 0.62, blue: 0.05), 1.1, 0.1, 0.35)
+        case .confused:  return (Color(red: 0.8, green: 0.02, blue: 0.05), 0.4, 0, 0.3)
+        case .asking:    return (Color(red: 0.95, green: 0.5, blue: 0), 0.5, 0, 0.3)
         }
     }
 
     var body: some View {
-        let l = look
-        Canvas { ctx, size in
-            let c = CGPoint(x: size.width / 2 + (mood == .confused && moving ? CGFloat(sin(t * 40)) * 1.5 : 0), y: size.height / 2)
-            var r: CGFloat = 25 * (1 + l.swell)
-            if moving {
-                r *= 1 + CGFloat(sin(t * 2.2)) * 0.03                                   // breathing
-                if mood == .happy || mood == .hello { r *= 1 + CGFloat(abs(sin(t * 6))) * 0.08 }
-                if mood == .asking { r *= 1 + CGFloat(abs(sin(t * 3.5))) * 0.07 }
-            }
-            let turn = moving ? t * l.spin : 0
-            let shape = Self.cloud(c, r, depth: l.lobeDepth, turn: turn, wobble: moving ? t : 0)
-
-            // ripples while listening or saying hello
-            if moving, mood == .listening || mood == .hello {
-                for k in 0..<2 {
-                    let ph = (t * 0.7 + Double(k) * 0.5).truncatingRemainder(dividingBy: 1)
-                    let rr = r * (1.05 + CGFloat(ph) * 0.7)
-                    ctx.stroke(Path(ellipseIn: CGRect(x: c.x - rr, y: c.y - rr, width: rr * 2, height: rr * 2)),
-                               with: .color(l.core.opacity(0.45 * (1 - ph))), lineWidth: 2)
+        let l = look, moving = t != 0
+        let x = flip ? Self.size.width - Self.center.x : Self.center.x
+        ZStack(alignment: flip ? .topTrailing : .topLeading) {
+            Canvas { ctx, _ in
+                let c = CGPoint(x: x + (mood == .confused && moving ? CGFloat(sin(t * 40)) * 1.5 : 0), y: Self.center.y)
+                var r = Self.radius * (1 + min(0.3, l.swell))
+                if moving {
+                    r *= 1 + CGFloat(sin(t * 2.2)) * 0.025
+                    if mood == .happy || mood == .hello || mood == .asking { r *= 1 + CGFloat(abs(sin(t * 4))) * 0.06 }
                 }
+                Bloom.paint(ctx, c, r, turn: moving ? t * l.spin : 0, wobble: moving ? t * 1.6 : 0, deep: l.deep, clear: l.clear)
             }
-            // outer glow
-            ctx.drawLayer { g in
-                g.addFilter(.blur(radius: 9))
-                g.fill(Self.cloud(c, r * 1.12, depth: l.lobeDepth, turn: turn, wobble: moving ? t : 0), with: .color(l.core.opacity(0.55)))
-            }
-            ctx.drawLayer { g in
-                g.addFilter(.blur(radius: 3))
-                g.fill(shape, with: .color(.white.opacity(0.9)))
-            }
-            // body: white, with the colour pooled in the middle around the pointer
-            ctx.fill(shape, with: .radialGradient(Gradient(stops: [
-                .init(color: l.core, location: 0),
-                .init(color: l.core.opacity(0.6), location: 0.34),
-                .init(color: .white.opacity(0.92), location: 0.62),
-                .init(color: Color(red: 0.88, green: 0.94, blue: 1).opacity(0.95), location: 1),
-            ]), center: c, startRadius: 0, endRadius: r * 1.1))
-            ctx.stroke(shape, with: .color(.white), lineWidth: 1.2)
-
-            // sparks circling while thinking or working
-            if moving, mood == .thinking || mood == .working {
-                let n = mood == .working ? 3 : 2
-                for k in 0..<n {
-                    let a = t * (mood == .working ? 4 : 2.5) + Double(k) * 2 * .pi / Double(n)
-                    let p = CGPoint(x: c.x + cos(a) * r * 0.72, y: c.y + sin(a) * r * 0.72)
-                    ctx.fill(Path(ellipseIn: CGRect(x: p.x - 3, y: p.y - 3, width: 6, height: 6)), with: .color(l.core))
-                }
+            if !text.isEmpty {
+                Text(text)
+                    .font(.system(size: 14, weight: .medium, design: .rounded)).foregroundStyle(.primary)
+                    .lineLimit(4).truncationMode(.head)
+                    .padding(.horizontal, 14).padding(.vertical, 9)
+                    .modifier(Glass(radius: 18))
+                    .frame(width: Self.size.width - Self.center.x - Self.radius - 16, alignment: flip ? .trailing : .leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(flip ? .trailing : .leading, Self.center.x + Self.radius + 10)
+                    .padding(.top, Self.center.y - 18)
+                    .transition(.opacity)
             }
         }
+        .frame(width: Self.size.width, height: Self.size.height)
+        .animation(.easeOut(duration: 0.15), value: text.isEmpty)
     }
+}
 
-    /// A round cloud with six soft lobes that slowly turn and wobble.
-    static func cloud(_ c: CGPoint, _ r: CGFloat, depth: CGFloat, turn: Double, wobble: Double) -> Path {
-        var p = Path()
-        let steps = 120
-        for i in 0...steps {
-            let a = Double(i) / Double(steps) * 2 * .pi
-            let lobes = sin(6 * a + turn) * Double(depth)
-            let drift = sin(3 * a - wobble * 1.3) * 0.025 + sin(2 * a + wobble * 0.9) * 0.02
-            let rr = r * CGFloat(1 + lobes + drift)
-            let pt = CGPoint(x: c.x + cos(a) * rr, y: c.y + sin(a) * rr)
-            if i == 0 { p.move(to: pt) } else { p.addLine(to: pt) }
+/// Frosted glass with a bright edge: the system's own glass where there is one.
+struct Glass: ViewModifier {
+    let radius: CGFloat
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        if #available(macOS 26, *) {
+            content.glassEffect(.regular.tint(Bloom.accent.opacity(0.1)), in: shape)
+        } else {
+            content.background(Bloom.accent.opacity(0.08), in: shape).background(.regularMaterial, in: shape)
+                .overlay(shape.strokeBorder(.white.opacity(0.45), lineWidth: 1))
         }
-        p.closeSubpath()
-        return p
     }
 }
 
@@ -696,7 +704,7 @@ extension Buddy {
         let clouds = HStack(spacing: 6) {
             ForEach(Array(moods.enumerated()), id: \.offset) { _, m in
                 VStack(spacing: 2) {
-                    CloudView(mood: m, t: t, level: m == .talking || m == .listening ? 0.7 : 0).frame(width: 120, height: 120)
+                    CloudView(mood: m, t: t, level: m == .talking || m == .listening ? 0.7 : 0, text: "", flip: false).frame(width: 120, height: 120)
                     Text("\(m)").font(.system(size: 12, weight: .semibold)).foregroundStyle(.white)
                 }
             }
@@ -728,3 +736,54 @@ extension Buddy {
     }
 }
 #endif
+
+/// A slim black pill right of the notch (or the menu bar's middle) with a pulsing dot and a line of
+/// status, so you can see Midair working without anything over your screen.
+@MainActor final class NotchPill {
+    final class Model: ObservableObject { @Published var text = ""; @Published var mood = Mood.idle }
+    private let model = Model()
+    private var window: NSPanel?
+
+    func update(_ text: String, mood: Mood) {
+        if text.isEmpty { if window?.isVisible == true { window?.orderOut(nil) }; return }
+        if model.text != text { model.text = text }
+        if model.mood != mood { model.mood = mood }
+        guard let s = Notch.screen else { return }
+        let n = Notch.rect(on: s), h = n.height
+        let w = min(340, max(90, (text as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 12, weight: .medium)]).width + 40))
+        let win = window ?? make()
+        let frame = CGRect(x: n.maxX, y: s.frame.maxY - h, width: w, height: h)
+        if win.frame != frame { win.setFrame(frame, display: true) }
+        if !win.isVisible { win.orderFrontRegardless() }
+    }
+
+    private func make() -> NSPanel {
+        let w = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        w.isOpaque = false; w.backgroundColor = .clear; w.hasShadow = false; w.ignoresMouseEvents = true
+        w.level = .screenSaver
+        w.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
+        w.contentView = NSHostingView(rootView: PillView(model: model))
+        window = w
+        return w
+    }
+
+    private struct PillView: View {
+        @ObservedObject var model: Model
+        var body: some View {
+            TimelineView(.animation(minimumInterval: 1.0 / 30)) { ctx in
+                let t = ctx.date.timeIntervalSinceReferenceDate
+                HStack(spacing: 7) {
+                    Circle().fill(Bloom.accent).frame(width: 8, height: 8)
+                        .shadow(color: Bloom.accent, radius: 4)
+                        .scaleEffect(1 + 0.25 * CGFloat(sin(t * 6)))
+                    Text(model.text).font(.system(size: 12, weight: .medium)).foregroundStyle(.white)
+                        .lineLimit(1).truncationMode(.head)
+                    Spacer(minLength: 0)
+                }
+                .padding(.leading, 10).padding(.trailing, 12)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(UnevenRoundedRectangle(bottomTrailingRadius: 12, topTrailingRadius: 0, style: .continuous).fill(.black))
+            }
+        }
+    }
+}

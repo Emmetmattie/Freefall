@@ -31,7 +31,7 @@ private struct GlowView: View {
     let reduceMotion: Bool
     @State private var on = false
     @State private var turn = 0.0
-    private let colors: [Color] = [.cyan, .blue, .purple, .pink, .orange, .yellow, .cyan]
+    private let colors: [Color] = [.orange, .yellow, Color(red: 1, green: 0.35, blue: 0.1), .orange, Color(red: 1, green: 0.85, blue: 0.6), Color(red: 1, green: 0.3, blue: 0.2), .orange]
 
     var body: some View {
         let gradient = AngularGradient(colors: colors, center: .center, angle: .degrees(turn))
@@ -48,32 +48,5 @@ private struct GlowView: View {
                 withAnimation(.easeIn(duration: 0.6)) { on = false }
             }
         }
-    }
-}
-
-/// The panel's status dot. A ring ripples out of it while Midair is listening or talking.
-struct PulseDot: View {
-    let color: Color
-    let active: Bool
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var pulse = false
-
-    var body: some View {
-        ZStack {
-            if active, !reduceMotion {
-                Circle().stroke(color.opacity(0.7), lineWidth: 2)
-                    .scaleEffect(pulse ? 2.4 : 1).opacity(pulse ? 0 : 1)
-            }
-            Circle().fill(color)
-        }
-        .frame(width: 9, height: 9)
-        .onAppear(perform: restart)
-        .onChange(of: active) { restart() }
-    }
-
-    private func restart() {
-        pulse = false
-        guard active else { return }
-        withAnimation(.easeOut(duration: 1.3).repeatForever(autoreverses: false)) { pulse = true }
     }
 }

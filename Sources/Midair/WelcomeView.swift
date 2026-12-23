@@ -38,6 +38,7 @@ struct WelcomeView: View {
             .padding(16)
         }
         .frame(width: 600, height: 600)
+        .tint(Bloom.accent)
         .onAppear(perform: refresh)
         .onReceive(tick) { _ in refresh() }
     }
@@ -131,7 +132,7 @@ struct SecurityPicker: View {
                 let on = store.security == l
                 Button { if l == .full, !on { confirm = true } else { store.security = l } } label: {
                     HStack(alignment: .top, spacing: 10) {
-                        Image(systemName: on ? "largecircle.fill.circle" : "circle").foregroundStyle(on ? Color.accentColor : .secondary)
+                        Image(systemName: on ? "largecircle.fill.circle" : "circle").foregroundStyle(on ? Bloom.accent : .secondary)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(l.name).fontWeight(.semibold)
                             Text(l.summary).font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
@@ -139,7 +140,7 @@ struct SecurityPicker: View {
                         Spacer(minLength: 0)
                     }
                     .padding(10).contentShape(Rectangle())
-                    .background(on ? Color.accentColor.opacity(0.1) : .clear, in: RoundedRectangle(cornerRadius: 8))
+                    .background(on ? Bloom.accent.opacity(0.1) : .clear, in: RoundedRectangle(cornerRadius: 8))
                 }
                 .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
             }

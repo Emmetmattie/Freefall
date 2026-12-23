@@ -184,8 +184,8 @@ public struct AgentSettings {
                 }
                 inFlight = request
                 let result: Reply
-                let started = Date(), upload = timing == nil ? 0 : ((try? JSONSerialization.data(withJSONObject: body).count) ?? 0)
-                do { result = try await request.value; timing?(String(format: "request %.2fs, sent %d KB, tokens in %d (cached %d), out %d, %@", Date().timeIntervalSince(started), upload / 1024, result.usage.input, result.usage.cached, result.usage.output, provider.model)) }
+                let started = Date()
+                do { result = try await request.value; timing?(String(format: "request %.2fs, sent %d KB, tokens in %d (cached %d), out %d, %@", Date().timeIntervalSince(started), result.uploadBytes / 1024, result.usage.input, result.usage.cached, result.usage.output, provider.model)) }
                 catch let e as APIError where (e.exhausted || e.badKey) && activeIndex + 1 < all.count {
                     activeIndex += 1
                     said = "\(provider.name) \(e.badKey ? "was rejected" : "ran out") — switching to \(all[activeIndex].name)."
@@ -391,11 +391,17 @@ public struct AgentSettings {
             if cfg.fast { body["service_tier"] = "fast" }
             return body
         }
-        return [
+        var body: JSON = [
             "model": p.model, "messages": Serialize.chat(history, system: instr),
             "tools": (cfg.lockedDown ? [] : connections?.functionTools(responses: false) ?? []) + Self.tools(responses: false, locked: cfg.lockedDown, fullAccess: cfg.fullAccess,
                                 canRebuild: rebuildSelf != nil && cfg.sourceDir != nil), "tool_choice": "auto",
         ]
+        if p.id == "openrouter" {
+            // Short thinking, and the quickest server OpenRouter has for this model.
+            body["reasoning"] = ["effort": cfg.effort]
+            body["provider"] = ["sort": "latency"]
+        }
+        return body
     }
 
     static func instructions(_ backend: Backend, _ custom: String, fullAccess: Bool = false, sourceDir: String? = nil) -> String {
