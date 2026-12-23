@@ -9,6 +9,10 @@ final class LiveAudio: LiveSpeaker {
     private var player = AVAudioPlayerNode()
     private let playFormat = AVAudioFormat(standardFormatWithSampleRate: LiveAudio.rate, channels: 1)!
     private var echoCancelled = true
+    /// With headphones on there's no echo to cancel, so the chat listens on the same mic that hears
+    /// "Jarvis". AirPods' own mic often heard nothing, and using it drops their sound to call quality.
+    private var ownMic: ChatMic?
+    var micKind: String { ownMic == nil ? "default mic" : "the Jarvis mic" }
     private var observer: NSObjectProtocol?
     private var running = false
     private var onMic: (@Sendable (Data) -> Void)?
@@ -36,7 +40,7 @@ final class LiveAudio: LiveSpeaker {
     var isSpeaking: Bool { isPlaying }
     private var micRMS: Float = 0
     /// How loud the user is right now (RMS).
-    var inputLevel: Float { lock.withLock { micRMS } }
+    var inputLevel: Float { ownMic?.level ?? lock.withLock { micRMS } }
 
     func start(_ onMic: @escaping @Sendable (Data) -> Void) throws {
         self.onMic = onMic
@@ -62,6 +66,17 @@ final class LiveAudio: LiveSpeaker {
         engine = AVAudioEngine()
         player = AVAudioPlayerNode()
         echoCancelled = echo
+        if ChatMic.headphones() {
+            let mic = ChatMic(onMic ?? { _ in })
+            if mic.start() {
+                ownMic = mic; echoCancelled = true
+                engine.attach(player)
+                engine.connect(player, to: engine.mainMixerNode, format: playFormat)
+                meterOutput()
+                try run()
+                return
+            }
+        }
         let input = engine.inputNode
         if echo {
             try input.setVoiceProcessingEnabled(true)
@@ -74,14 +89,7 @@ final class LiveAudio: LiveSpeaker {
             engine.connect(engine.mainMixerNode, to: engine.outputNode, format: AVAudioFormat(standardFormatWithSampleRate: rate > 0 ? rate : 48000, channels: 2))
         }
         engine.connect(player, to: engine.mainMixerNode, format: playFormat)
-        engine.mainMixerNode.installTap(onBus: 0, bufferSize: 1024, format: nil) { [weak self] buf, _ in
-            guard let self, let d = buf.floatChannelData, buf.frameLength > 0 else { return }
-            let n = Int(buf.frameLength)
-            var sum: Float = 0
-            for i in 0..<n { sum += d[0][i] * d[0][i] }
-            let rms = (sum / Float(n)).squareRoot()
-            self.lock.withLock { self.level = rms }
-        }
+        meterOutput()
 
         let f = input.outputFormat(forBus: 0)
         guard f.sampleRate > 0, f.channelCount > 0,
@@ -106,6 +114,21 @@ final class LiveAudio: LiveSpeaker {
             #endif
             if let d = Self.convert(buf, mono, pcm, conv) { onMic(d) }
         }
+        try run()
+    }
+
+    private func meterOutput() {
+        engine.mainMixerNode.installTap(onBus: 0, bufferSize: 1024, format: nil) { [weak self] buf, _ in
+            guard let self, let d = buf.floatChannelData, buf.frameLength > 0 else { return }
+            let n = Int(buf.frameLength)
+            var sum: Float = 0
+            for i in 0..<n { sum += d[0][i] * d[0][i] }
+            let rms = (sum / Float(n)).squareRoot()
+            self.lock.withLock { self.level = rms }
+        }
+    }
+
+    private func run() throws {
         engine.prepare()
         try engine.start()
         player.play()
@@ -133,7 +156,7 @@ final class LiveAudio: LiveSpeaker {
         observer = nil
         _ = interrupt()
         engine.stop()
-        engine.inputNode.removeTap(onBus: 0)
+        if let m = ownMic { m.stop(); ownMic = nil } else { engine.inputNode.removeTap(onBus: 0) }
         engine.mainMixerNode.removeTap(onBus: 0)
     }
 
@@ -188,5 +211,59 @@ final class LiveAudio: LiveSpeaker {
         }
         if cut != nil, engine.isRunning { player.stop(); player.play() }
         return cut.map { (item: $0.0, ms: $0.1) }
+    }
+}
+
+/// The microphone that hears "Jarvis" (the Mac's own, when it has one), as 24 kHz audio for the voice chat.
+final class ChatMic: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate, @unchecked Sendable {
+    private let session = AVCaptureSession(), queue = DispatchQueue(label: "midair.chatmic")
+    private let heard: @Sendable (Data) -> Void
+    private let lock = NSLock()
+    private var rms: Float = 0
+    var level: Float { lock.withLock { rms } }
+    private static let rate = 24000.0
+    init(_ heard: @escaping @Sendable (Data) -> Void) { self.heard = heard }
+
+    func start() -> Bool {
+        let all = AVCaptureDevice.DiscoverySession(deviceTypes: [.microphone], mediaType: .audio, position: .unspecified).devices
+        for dev in WakeMic.ranked(all, defaultUID: WakeMic.defaultInputUID(), bad: []) {
+            let out = AVCaptureAudioDataOutput()
+            guard let input = try? AVCaptureDeviceInput(device: dev), session.canAddInput(input), session.canAddOutput(out) else { continue }
+            session.addInput(input); session.addOutput(out)
+            out.audioSettings = [AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: Self.rate, AVNumberOfChannelsKey: 1,
+                                 AVLinearPCMBitDepthKey: 16, AVLinearPCMIsFloatKey: false, AVLinearPCMIsNonInterleaved: false, AVLinearPCMIsBigEndianKey: false]
+            out.setSampleBufferDelegate(self, queue: queue)
+            session.startRunning()
+            if session.isRunning { return true }
+            session.removeInput(input); session.removeOutput(out)
+        }
+        return false
+    }
+    func stop() { queue.async { [session] in session.stopRunning() } }
+
+    func captureOutput(_ o: AVCaptureOutput, didOutput b: CMSampleBuffer, from c: AVCaptureConnection) {
+        guard let block = CMSampleBufferGetDataBuffer(b), let f = CMSampleBufferGetFormatDescription(b),
+              let d = CMAudioFormatDescriptionGetStreamBasicDescription(f)?.pointee,
+              d.mBitsPerChannel == 16, d.mChannelsPerFrame == 1, d.mSampleRate == Self.rate else { return }
+        let n = CMBlockBufferGetDataLength(block)
+        guard n > 1 else { return }
+        var data = Data(count: n)
+        guard data.withUnsafeMutableBytes({ CMBlockBufferCopyDataBytes(block, atOffset: 0, dataLength: n, destination: $0.baseAddress!) }) == noErr else { return }
+        let sum = data.withUnsafeBytes { $0.bindMemory(to: Int16.self).reduce(Float(0)) { $0 + pow(Float($1) / 32768, 2) } }
+        lock.withLock { rms = (sum / Float(n / 2)).squareRoot() }
+        heard(data)
+    }
+
+    /// Sound is going to headphones: Bluetooth, or the Mac's own headphone jack.
+    static func headphones() -> Bool {
+        func get(_ id: AudioObjectID, _ sel: AudioObjectPropertySelector, _ scope: AudioObjectPropertyScope) -> UInt32? {
+            var a = AudioObjectPropertyAddress(mSelector: sel, mScope: scope, mElement: kAudioObjectPropertyElementMain)
+            var v = UInt32(0), size = UInt32(4)
+            return AudioObjectGetPropertyData(id, &a, 0, nil, &size, &v) == noErr ? v : nil
+        }
+        guard let out = get(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyDefaultOutputDevice, kAudioObjectPropertyScopeGlobal) else { return false }
+        let how = get(out, kAudioDevicePropertyTransportType, kAudioObjectPropertyScopeGlobal)
+        if how == kAudioDeviceTransportTypeBluetooth || how == kAudioDeviceTransportTypeBluetoothLE { return true }
+        return get(out, kAudioDevicePropertyDataSource, kAudioObjectPropertyScopeOutput) == 0x6864_706E   // 'hdpn'
     }
 }

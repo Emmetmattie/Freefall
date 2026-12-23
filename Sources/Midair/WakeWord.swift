@@ -201,7 +201,7 @@ enum WakeLog {
 }
 
 /// Prefers the built-in microphone: holding a Bluetooth headset's mic open would drop music to call quality.
-private final class WakeMic: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate, @unchecked Sendable {
+final class WakeMic: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate, @unchecked Sendable {
     private let queue = DispatchQueue(label: "midair.wake")
     private var session: AVCaptureSession?
     private let lock = NSLock()

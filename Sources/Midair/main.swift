@@ -139,6 +139,11 @@ enum Hotkey {
         buddy.micLevel = { [weak self] in self?.live.state == .on ? self?.audio.inputLevel ?? 0 : 0 }
         store.$buddyStyle.sink { [weak self] s in self?.buddy.style = BuddyStyle(rawValue: s) ?? .notch }.store(in: &watch)
         store.$buddy.sink { [weak self] on in self?.buddy.enabled = on }.store(in: &watch)
+        // What the voice chat is doing, never what is said.
+        live.$state.removeDuplicates().dropFirst().sink { WakeLog.write("voice chat: \($0)") }.store(in: &watch)
+        live.$problem.compactMap { $0 }.sink { WakeLog.write("voice chat problem: \($0.prefix(160))") }.store(in: &watch)
+        live.$userSpeaking.removeDuplicates().dropFirst().sink { WakeLog.write($0 ? "you started talking" : "you stopped talking") }.store(in: &watch)
+        live.$saying.map { !$0.isEmpty }.removeDuplicates().dropFirst().sink { if $0 { WakeLog.write("it is answering") } }.store(in: &watch)
         live.$problem.compactMap { $0 }.sink { [weak self] _ in self?.buddy.flash(.confused, for: 3) }.store(in: &watch)
         computer.speed = { [store] in store.speed }
         computer.userIsTyping = { [weak self] in self.map { $0.panel.isKeyWindow && !$0.draft.isEmpty } ?? false }
@@ -177,7 +182,7 @@ enum Hotkey {
                 guard let self else { return }
                 if on, key, idle { Task { await self.wake.start() } } else { self.wake.stop() }
             }.store(in: &watch)
-        live.onTask = { [weak self] in self?.send($0) }
+        live.onTask = { [weak self] in WakeLog.write("it was given a task"); self?.send($0) }
         live.onShowText = { [weak self] in self?.computer.showText($0, color: $1, background: $2) }
         // The screen stays on while it works; it can't see a sleeping one.
         agent.$phase.map { $0 != .idle }.removeDuplicates().sink { [weak self] busy in
@@ -424,7 +429,7 @@ enum Hotkey {
                 }
                 t.write("mic seconds captured in 6 s: \(Double(n) / 48000)")
                 t.write("loudest: \(loud)")
-                t.write(audio.summary)
+                t.write("using \(audio.micKind)"); t.write(audio.summary)
                 audio.stop(); try? audio.start { _ in }; try? await Task.sleep(for: .seconds(1)); audio.stop()
                 t.write("audio restart ok")
             }
@@ -888,6 +893,7 @@ enum Hotkey {
             live.problem = "Could not start the microphone: \(error.localizedDescription)"
             return
         }
+        WakeLog.write("voice chat listens on \(audio.micKind)")
         mic = Task { [live] in for await c in chunks { live.hear(c) } }
     }
     private func escape() {
