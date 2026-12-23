@@ -10,7 +10,7 @@ jobs:
   android:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    env: { IMAGE: "system-images;android-34;google_apis;x86_64" }
+    env: { IMAGE: "system-images;android-34;google_apis;x86_64", ANDROID_AVD_HOME: /home/runner/avd }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
@@ -18,17 +18,17 @@ jobs:
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules >/dev/null
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
-          SDK="$ANDROID_HOME/cmdline-tools/latest/bin"
+          mkdir -p "$ANDROID_AVD_HOME"; SDK="$ANDROID_HOME/cmdline-tools/latest/bin"
           (yes | "$SDK/sdkmanager" --install emulator platform-tools "$IMAGE" > sdk.log 2>&1
            echo no | "$SDK/avdmanager" create avd -n phone -k "$IMAGE" -d pixel_6 >> sdk.log 2>&1
-           exec "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 3072 >> sdk.log 2>&1) &
+           exec "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader -memory 3072 >> sdk.log 2>&1) &
       - name: Build and check
         working-directory: android
         run: JAVA_HOME="$JAVA_HOME_21_X64" gradle --no-daemon --console=plain testDebugUnitTest lintRelease assembleDebug assembleRelease
       - name: Try it on the pretend phone
         run: |
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
-          timeout 360 bash -c 'until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = 1 ]; do sleep 3; done' || { tail -30 sdk.log; exit 1; }
+          timeout 360 bash -c 'until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = 1 ]; do sleep 3; done' || { echo "::error::$(tr '\r' '\n' < sdk.log | tail -25 | cut -c1-160 | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\n/%0A/g')"; exit 1; }
           adb shell settings put global window_animation_scale 0; adb shell input keyevent 82
           for i in 1 2 3 4 5; do adb install -r android/app/build/outputs/apk/debug/app-debug.apk && break; sleep 5; done
           python3 android/test/e2e.py out

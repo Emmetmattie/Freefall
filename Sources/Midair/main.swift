@@ -413,13 +413,17 @@ enum Hotkey {
             }
             if arg("--mac") != nil { do { try await t.checkMac(computer) } catch { t.write("mac check failed: \(error.localizedDescription)") } }
             if arg("--mic") != nil {
-                var n = 0
-                do { try audio.start { d in DispatchQueue.main.async { if n == 0 { t.write("first mic audio") }; n += d.count } }; t.write("audio started") } catch { t.write("audio failed: \(error)") }
+                var n = 0, loud = 0.0
+                do { try audio.start { d in
+                    let v = d.withUnsafeBytes { Array($0.bindMemory(to: Int16.self)) }
+                    let rms = (v.reduce(0.0) { $0 + pow(Double($1) / 32768, 2) } / Double(max(1, v.count))).squareRoot()
+                    DispatchQueue.main.async { if n == 0 { t.write("first mic audio") }; n += d.count; loud = max(loud, rms) } }; t.write("audio started") } catch { t.write("audio failed: \(error)") }
                 for i in 0..<6 {
                     audio.play(Data(count: 24000), item: "x\(i)")
                     try? await Task.sleep(for: .seconds(1))
                 }
                 t.write("mic seconds captured in 6 s: \(Double(n) / 48000)")
+                t.write("loudest: \(loud)")
                 t.write(audio.summary)
                 audio.stop(); try? audio.start { _ in }; try? await Task.sleep(for: .seconds(1)); audio.stop()
                 t.write("audio restart ok")
