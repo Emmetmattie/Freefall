@@ -6,13 +6,14 @@ seen, problems, step = [], [], [0]
 
 def adb(*a, t=60, check=True):
     r = subprocess.run(["adb", *a], capture_output=True, timeout=t)
-    if check and r.returncode: raise SystemExit(f"adb {a}: {r.stderr.decode()[:400]}")
+    if check and r.returncode: note(f"adb {a}: {(r.stderr + r.stdout).decode()[:900]}"); sys.exit(1)
     return r.stdout
 def sh(c, **k): return adb("shell", c, **k).decode().strip()
+def note(s): print("::error::" + s.replace("%", "%25").replace("\n", "%0A")[:3000], flush=True)      # shows on the run's page
 def shot(name): open(f"{OUT}/{name}.png", "wb").write(adb("exec-out", "screencap", "-p"))
 def expect(ok, what):
     print(("ok    " if ok else "WRONG ") + what, flush=True)
-    if not ok: problems.append(what)
+    if not ok: problems.append(what); note(what)
 def find(screen, words, kind=""):
     for l in screen.split("\n"):
         m = re.match(r"(-?\d+),(-?\d+) ([^:]*): (.*)", l)
@@ -52,7 +53,7 @@ class H(http.server.BaseHTTPRequestHandler):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         if step[0] == 0: expect(self.headers["Authorization"] == "Bearer test-key" and body["model"] == "test/model", "uses the key and model")
         try: calls = model(body)
-        except Exception as e: problems.append(f"test script: {e!r}"); calls = None
+        except Exception as e: problems.append("script"); note(f"test script at step {step[0]}: {e!r}"); calls = None
         m = {"role": "assistant", "content": None if calls else "All finished."}
         if calls: m["tool_calls"] = calls
         b = json.dumps({"choices": [{"message": m}], "usage": {"cost": 0.001}}).encode()
@@ -67,6 +68,7 @@ def until(f, seconds):
         time.sleep(.5)
     return False
 
+sys.excepthook = lambda t, v, b: note("".join(__import__("traceback").format_exception(t, v, b))[-2500:])
 threading.Thread(target=http.server.ThreadingHTTPServer(("0.0.0.0", 8765), H).serve_forever, daemon=True).start()
 W, Ht = map(int, re.findall(r"(\d+)x(\d+)", sh("wm size"))[-1]); D = int(re.findall(r"\d+", sh("wm density"))[-1]) / 160
 sh(f"pm grant {APP} android.permission.RECORD_AUDIO")
@@ -86,7 +88,7 @@ sh(f"input tap {W - 50 * D:.0f} {25 * D:.0f}"); time.sleep(1)
 expect(tell().startswith("busy=false"), "Stop stops it"); at = step[0]; time.sleep(7); expect(step[0] == at, "and nothing more is sent")
 sh(f"am start -W -n {APP}/.ListenActivity"); time.sleep(2); shot("6-listening")
 crash = adb("logcat", "-d", "-b", "crash").decode(); mine = APP in crash
-if mine: print(crash[-3000:])
+if mine: note(crash[-2900:])
 expect(not mine, "no crashes")
-if problems: open(f"{OUT}/screens.txt", "w").write("\n=====\n".join(seen)); print("\n".join(s[:1500] for s in seen[-3:]))
+if problems: open(f"{OUT}/screens.txt", "w").write("\n=====\n".join(seen)); note(f"steps {step[0]}, {tell()}\n" + "\n---\n".join(s[:900] for s in seen[-3:]))
 sys.exit(1 if problems else 0)
