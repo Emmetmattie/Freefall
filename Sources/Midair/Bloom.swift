@@ -72,8 +72,8 @@ struct BloomMark: View {
         TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !active || still)) { tl in
             let t = active && !still ? tl.date.timeIntervalSinceReferenceDate : 0
             Canvas { ctx, size in
-                Bloom.paint(ctx, CGPoint(x: size.width / 2, y: size.height / 2), min(size.width, size.height) * 0.42,
-                            turn: t * 0.8, wobble: t * 2, glow: 0.35, pointer: true)
+                Bloom.paint(ctx, CGPoint(x: size.width / 2, y: size.height / 2), min(size.width, size.height) * 0.37,
+                            turn: t * 0.8, wobble: t * 2, glow: 0.22, pointer: true)
             }
         }
         .accessibilityHidden(true)

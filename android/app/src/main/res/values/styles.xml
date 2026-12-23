@@ -1,0 +1,13 @@
+<resources>
+    <style name="Midair" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:colorAccent">#FF7A1A</item>
+        <item name="android:windowBackground">@drawable/page</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+    <style name="Midair.Listen">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:backgroundDimEnabled">true</item>
+        <item name="android:backgroundDimAmount">0.35</item>
+    </style>
+</resources>

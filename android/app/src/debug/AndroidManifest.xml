@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Test builds only: lets the automatic test start a task against a pretend server. Not in the beta. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application android:usesCleartextTraffic="true">
+        <receiver android:name=".TestReceiver" android:exported="true" android:permission="android.permission.DUMP" />
+    </application>
+</manifest>
