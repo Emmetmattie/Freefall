@@ -512,7 +512,7 @@ struct CloudView: View {
                     .font(.system(size: 14, weight: .medium, design: .rounded)).foregroundStyle(.primary)
                     .lineLimit(4).truncationMode(.head)
                     .padding(.horizontal, 14).padding(.vertical, 9)
-                    .modifier(Glass(radius: 18))
+                    .modifier(Glass(radius: 18, simple: true))      // real glass smears the cloud's glow
                     .frame(width: Self.size.width - Self.center.x - Self.radius - 16, alignment: flip ? .trailing : .leading)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(flip ? .trailing : .leading, Self.center.x + Self.radius + 10)
@@ -528,10 +528,11 @@ struct CloudView: View {
 /// Frosted glass with a bright edge: the system's own glass where there is one.
 struct Glass: ViewModifier {
     let radius: CGFloat
+    var simple = false
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        if #available(macOS 26, *) {
-            content.glassEffect(.regular.tint(Bloom.accent.opacity(0.1)), in: shape)
+        if #available(macOS 26, *), !simple {
+            content.glassEffect(.regular.tint(Bloom.accent.opacity(0.04)), in: shape)
         } else {
             content.background(Bloom.accent.opacity(0.08), in: shape).background(.regularMaterial, in: shape)
                 .overlay(shape.strokeBorder(.white.opacity(0.45), lineWidth: 1))
@@ -750,7 +751,7 @@ extension Buddy {
         if model.mood != mood { model.mood = mood }
         guard let s = Notch.screen else { return }
         let n = Notch.rect(on: s), h = n.height
-        let w = min(340, max(90, (text as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 12, weight: .medium)]).width + 40))
+        let w = min(340, max(90, (text as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 12, weight: .medium)]).width.rounded(.up) + 52))
         let win = window ?? make()
         let frame = CGRect(x: n.maxX, y: s.frame.maxY - h, width: w, height: h)
         if win.frame != frame { win.setFrame(frame, display: true) }
@@ -777,7 +778,7 @@ extension Buddy {
                         .shadow(color: Bloom.accent, radius: 4)
                         .scaleEffect(1 + 0.25 * CGFloat(sin(t * 6)))
                     Text(model.text).font(.system(size: 12, weight: .medium)).foregroundStyle(.white)
-                        .lineLimit(1).truncationMode(.head)
+                        .lineLimit(1).truncationMode(.tail)
                     Spacer(minLength: 0)
                 }
                 .padding(.leading, 10).padding(.trailing, 12)

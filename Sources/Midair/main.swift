@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import ScreenCaptureKit
 import Carbon.HIToolbox
 import Combine
 import AVFoundation
@@ -276,13 +277,19 @@ enum Hotkey {
                 }
             }
             // --welcome dir: draw every page of the welcome window to pictures.
-            // --panel file: the typing panel, drawn to a picture.
-            if let f = arg("--panel"), let v = panel.contentView {
-                show(); try? await Task.sleep(for: .seconds(1.5))
-                if let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) {
-                    v.cacheDisplay(in: v.bounds, to: rep)
-                    try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: f))
-                }
+            // --panel dir: true pictures of Midair's own windows (panel, cloud, notch pill), nothing else on screen.
+            if let dir = arg("--panel") {
+                show(); buddy.style = .cloud; buddy.bubble = { "open safari and find the weather" }; buddy.status = { "Opening Safari" }
+                buddy.flash(.listening, for: 4); try? await Task.sleep(for: .seconds(1.5))
+                let mine = NSApp.windows.filter(\.isVisible).compactMap { CGWindowID(exactly: $0.windowNumber) }
+                do { let all = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+                    t.write("my windows \(mine.count), of \(all.windows.count)")
+                    for w in all.windows where mine.contains(w.windowID) {
+                        let c = SCStreamConfiguration(); c.width = Int(w.frame.width * 2); c.height = Int(w.frame.height * 2); c.showsCursor = false
+                        let img = try await SCScreenshotManager.captureImage(contentFilter: SCContentFilter(desktopIndependentWindow: w), configuration: c)
+                            try? NSBitmapImageRep(cgImage: img).representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: dir + "/win\(Int(w.frame.width))x\(Int(w.frame.height)).png"))
+                    }
+                } catch { t.write("pictures failed: \(error.localizedDescription)") }
             }
             if let dir = arg("--welcome") {
                 for p in 0..<WelcomeView.pages {
