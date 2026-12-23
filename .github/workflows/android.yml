@@ -3,6 +3,7 @@ on:
   push:
     branches: [main, desktop-jarvis]
     paths: ['android/**', '.github/workflows/android.yml']
+    tags: ['android-v*']
 concurrency: { group: "android-${{ github.ref }}", cancel-in-progress: true }
 permissions:
   contents: read
@@ -42,3 +43,16 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with: { name: android-beta, path: out }
+  publish:
+    if: startsWith(github.ref, 'refs/tags/android-v')
+    needs: android
+    runs-on: ubuntu-24.04
+    permissions: { contents: write, actions: read }
+    env: { GH_TOKEN: '${{ github.token }}', GH_REPO: '${{ github.repository }}' }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - run: |
+          gh run download ${{ github.run_id }} --name android-beta --dir files
+          cd files && sha256sum Midair-Android-Beta.apk | tee SHA256SUMS-android.txt
+          gh release create "$GITHUB_REF_NAME" --verify-tag --prerelease --title "Midair for Android, beta" --notes-file ../android/NOTES.md Midair-Android-Beta.apk SHA256SUMS-android.txt
